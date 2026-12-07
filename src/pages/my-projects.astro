@@ -56,20 +56,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 		const signIn=document.querySelector<HTMLButtonElement>('#sign-in')!;
 		const safe=(value:unknown)=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]!));
 		const money=(amount:number,currency:string)=>{try{return new Intl.NumberFormat('es',{style:'currency',currency,maximumFractionDigits:2}).format(amount)}catch{return `${currency} ${amount}`}};
-		const embedded=new URLSearchParams(window.location.search).get('embed')==='1';
-		if(embedded){
-			document.querySelector<HTMLElement>('.page')!.classList.add('embedded');
-			document.querySelector<HTMLElement>('.page header')!.hidden=true;
-			document.querySelector<HTMLElement>('.page .heading')!.hidden=true;
-			document.querySelector<HTMLElement>('#mode-notice')!.hidden=true;
-			document.querySelector<HTMLButtonElement>('#sign-in')!.hidden=true;
-			document.querySelector<HTMLElement>('#project-tabs')!.hidden=true;
-			(document.querySelector<HTMLAnchorElement>('#active-tab')!).href='/my-projects?embed=1';
-			(document.querySelector<HTMLAnchorElement>('#history-tab')!).href='/my-projects?view=history&embed=1';
-			const reportHeight=()=>window.parent.postMessage({type:'my-projects-resize',height:document.documentElement.scrollHeight},window.location.origin);
-			window.addEventListener('load',reportHeight);
-			new ResizeObserver(reportHeight).observe(document.documentElement);
-		}
+		const embedded=false;
 		let user:User|null=null;
 		let dataProjectCache:any[]=[];
 		let accountType='client';

@@ -27,8 +27,11 @@ import SiteHeader from '../components/SiteHeader.astro';
 					<button class="primary-button" id="login">Continuar con Google</button>
 					<p id="login-error" class="error" aria-live="polite"></p>
 				</div>
-				<iframe id="projects-frame" title="Mis proyectos" hidden></iframe>
-				<iframe id="history-frame" title="Historial de proyectos" hidden aria-hidden="true" tabindex="-1"></iframe>
+				<section id="projects-panel" class="projects-panel" hidden aria-live="polite">
+					<div class="projects-panel-top"><h2 id="projects-panel-title"></h2><a id="manage-projects-link" href="/my-projects">Administrar proyectos →</a></div>
+					<div id="account-projects-status" class="account-projects-status">Cargando proyectos…</div>
+					<div id="account-projects-list" class="account-projects-list"></div>
+				</section>
 				<section id="profile-panel" hidden>
 					<div class="section-heading"><div class="eyebrow">TU INFORMACIÓN</div><h2>Perfil</h2><p>Completa tus datos básicos para que podamos identificarte y contactarte.</p></div>
 					<form id="profile-form">
@@ -75,10 +78,68 @@ import SiteHeader from '../components/SiteHeader.astro';
 		const form=$('#mode-form') as HTMLFormElement;
 		const profilePanel=$('#profile-panel');
 		const profileForm=$('#profile-form') as HTMLFormElement;
-		const projectsFrame=$('#projects-frame') as HTMLIFrameElement;
-		const historyFrame=$('#history-frame') as HTMLIFrameElement;
 		let user:User|null=null;
 		let activeView='profile';
+		let accountProjects:any[]=[];
+		let projectsLoaded=false;
+		let projectLoadError='';
+		const historyStatuses=['completed','cancelled','closed'];
+		const renderProjects=(history:boolean)=>{
+			const panel=$('#projects-panel');
+			panel.hidden=!user||!['projects','history'].includes(activeView);
+			if(panel.hidden)return;
+			$('#projects-panel-title').textContent=history?'Historial':'Mis proyectos';
+			$('#manage-projects-link').setAttribute('href',history?'/my-projects?view=history':'/my-projects');
+			const list=$('#account-projects-list');
+			const status=$('#account-projects-status');
+			list.replaceChildren();
+			if(!projectsLoaded){status.textContent='Cargando proyectos…';return;}
+			if(projectLoadError){status.textContent=projectLoadError;return;}
+			const entries=accountProjects.filter(project=>history?historyStatuses.includes(project.status):!historyStatuses.includes(project.status));
+			if(!entries.length){status.textContent=history?'Todavía no tienes proyectos en el historial.':'No tienes proyectos activos.';return;}
+			status.textContent=`${entries.length} ${entries.length===1?'proyecto':'proyectos'}`;
+			for(const project of entries){
+				const card=document.createElement('article');
+				card.className='account-project';
+				const header=document.createElement('div');
+				header.className='account-project-meta';
+				const category=document.createElement('span');
+				category.textContent=project.category||'Proyecto';
+				const state=document.createElement('span');
+				state.className='account-project-state';
+				state.textContent=project.status==='completed'?'Completado':project.status==='cancelled'?'Cancelado':project.status==='closed'?'Cerrado':project.status==='awaiting_payment'?'Esperando pago':project.status==='in_progress'?'En trabajo':'Publicado';
+				header.append(category,state);
+				const title=document.createElement('h3');
+				title.textContent=project.title;
+				const description=document.createElement('p');
+				const cleanDescription=String(project.description??'').replace(/\s+/g,' ').trim();
+				description.textContent=cleanDescription.length>180?`${cleanDescription.slice(0,177)}…`:cleanDescription;
+				const footer=document.createElement('div');
+				footer.className='account-project-footer';
+				const budget=document.createElement('strong');
+				budget.textContent=new Intl.NumberFormat('es',{style:'currency',currency:project.currency||'USD',maximumFractionDigits:2}).format(Number(project.budget)||0);
+				const link=document.createElement('a');
+				link.href=history?`/my-projects?view=history#${encodeURIComponent(project.id)}`:`/my-projects#${encodeURIComponent(project.id)}`;
+				link.textContent='Ver detalles →';
+				footer.append(budget,link);
+				card.append(header,title,description,footer);
+				list.append(card);
+			}
+		};
+		const loadAccountProjects=async()=>{
+			if(!supabase||!user||projectsLoaded)return;
+			const {data,error}=await supabase.from('projects').select('id,owner_id,assigned_professional_id,title,category,description,budget,currency,status,created_at').or(`owner_id.eq.${user.id},assigned_professional_id.eq.${user.id}`).order('created_at',{ascending:false});
+			if(error)projectLoadError=error.message;
+			else{
+				accountProjects=data??[];
+				$('#active-project-count').textContent=String(accountProjects.filter(project=>!historyStatuses.includes(project.status)).length);
+				$('#history-project-count').textContent=String(accountProjects.filter(project=>historyStatuses.includes(project.status)).length);
+				$('#active-project-count').hidden=false;
+				$('#history-project-count').hidden=false;
+			}
+			projectsLoaded=true;
+			renderProjects(activeView==='history');
+		};
 		const freelanceEligible=(email:string|undefined)=>email?.trim().toLowerCase()==='hbiblia@gmail.com';
 		const showMode=async()=>{
 			if(!supabase){loading.textContent='No se pudo conectar con el servicio.';return;}
@@ -89,11 +150,9 @@ import SiteHeader from '../components/SiteHeader.astro';
 			$('#account-sidebar').hidden=!user;
 			profilePanel.hidden=!user||activeView!=='profile';
 			form.hidden=!user||activeView!=='settings';
-			projectsFrame.hidden=!user||activeView!=='projects';
-			historyFrame.hidden=!user||activeView!=='history';
+			renderProjects(activeView==='history');
 			if(!user)return;
-			if(!projectsFrame.src)projectsFrame.src='/my-projects?embed=1';
-			if(!historyFrame.src)historyFrame.src='/my-projects?view=history&embed=1';
+			void loadAccountProjects();
 			const metadata=user.user_metadata??{};
 			const {data:profileData,error:profileError}=await supabase.from('marketplace_profiles').select('account_type,display_name,phone,country,bio').eq('user_id',user.id).maybeSingle();
 			if(profileError){$('#profile-message').textContent=profileError.message;}
@@ -121,12 +180,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 			loginPanel.hidden=true;
 			profilePanel.hidden=!user||activeView!=='profile';
 			form.hidden=!user||activeView!=='settings';
-			projectsFrame.hidden=!user||activeView!=='projects';
-			historyFrame.hidden=!user||activeView!=='history';
-			if(activeView==='projects'||activeView==='history'){
-				if(activeView==='projects'&&!projectsFrame.src)projectsFrame.src='/my-projects?embed=1';
-				if(activeView==='history'&&!historyFrame.src)historyFrame.src='/my-projects?view=history&embed=1';
-			}
+			renderProjects(activeView==='history');
 		}));
 		profileForm.addEventListener('submit',async event=>{
 			event.preventDefault();
@@ -145,21 +199,6 @@ import SiteHeader from '../components/SiteHeader.astro';
 			if(error){message.textContent=error.message;message.className='save-message error';return;}
 			message.textContent='Perfil actualizado correctamente.';
 			message.className='save-message success';
-		});
-		window.addEventListener('message',event=>{
-			if(event.origin!==window.location.origin||![projectsFrame.contentWindow,historyFrame.contentWindow].includes(event.source as Window))return;
-			if(event.data?.type==='my-projects-resize'&&Number.isFinite(event.data.height)){
-				const frame=event.source===historyFrame.contentWindow?historyFrame:projectsFrame;
-				frame.style.height=`${Math.max(460,Math.min(3000,Number(event.data.height)))}px`;
-			}
-			if(event.data?.type==='my-projects-counts'){
-				const active=$('#active-project-count');
-				const history=$('#history-project-count');
-				active.textContent=String(Number(event.data.active)||0);
-				history.textContent=String(Number(event.data.history)||0);
-				active.hidden=false;
-				history.hidden=false;
-			}
 		});
 		$('#login').addEventListener('click',async()=>{
 			if(!supabase)return;
@@ -217,8 +256,21 @@ import SiteHeader from '../components/SiteHeader.astro';
 		.account-card{min-height:270px;border:1px solid var(--line);border-radius:15px;background:white;padding:28px;box-shadow:0 6px 22px #173b2908}.account-card:has(#projects-frame:not([hidden])){min-height:0;border:0;border-radius:0;background:transparent;padding:0;box-shadow:none}.loading{color:var(--muted);font-size:13px}
 		.section-heading{margin-bottom:22px}.section-heading h2{margin:8px 0;color:#193728;font-size:23px}.section-heading p{margin:0;color:var(--muted);font-size:12px;line-height:1.6}
 		.profile-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-bottom:20px}.profile-fields label{display:grid;gap:7px;color:#4f5f54;font-size:12px;font-weight:600}.profile-fields input,.profile-fields select,.profile-fields textarea{width:100%;height:44px;border:1px solid #dce5de;border-radius:8px;background:#fff;padding:0 12px;color:#293a30;font:400 13px 'DM Sans',Arial,sans-serif;outline:none}.profile-fields select{appearance:auto;cursor:pointer}.profile-fields input:focus,.profile-fields select:focus,.profile-fields textarea:focus{border-color:#79c46f;box-shadow:0 0 0 3px #14a80012}.profile-fields input:disabled{background:#f5f7f5;color:#7a877e}.profile-fields textarea{height:auto;resize:vertical;min-height:95px;padding:12px}.profile-wide{grid-column:1/-1}.optional{color:#89948c;font-size:10px;font-weight:400}
-		#projects-frame,#history-frame{display:block;width:100%;height:720px;min-height:460px;border:0;border-radius:10px;background:#fff}
-		#projects-frame[hidden],#history-frame[hidden]{display:none}
+		.projects-panel{min-height:300px}
+		.projects-panel-top{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:14px}
+		.projects-panel-top h2{margin:0;color:#193728;font-size:23px}
+		.projects-panel-top>a{color:#16850e;font-size:11px;font-weight:600;text-decoration:none;white-space:nowrap}
+		.projects-panel-top>a:hover{text-decoration:underline}
+		.account-projects-status{margin:0 0 12px;color:#708076;font-size:12px}
+		.account-projects-list{display:grid;gap:12px}
+		.account-project{border:1px solid var(--line);border-radius:12px;background:#fff;padding:17px 18px}
+		.account-project-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#6c7a70;font-size:10px}
+		.account-project-state{border-radius:99px;background:#eff8ed;padding:5px 9px;color:#21851a;font-weight:600}
+		.account-project h3{margin:11px 0 6px;color:#203128;font-size:16px;line-height:1.4}
+		.account-project>p{display:-webkit-box;min-height:20px;margin:0;overflow:hidden;color:#718076;font-size:11px;line-height:1.6;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+		.account-project-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:13px;border-top:1px solid #edf1ed;padding-top:11px}
+		.account-project-footer strong{color:#16880d;font-size:13px}
+		.account-project-footer a{color:#16850e;font-size:10px;font-weight:600;text-decoration:none}
 		fieldset{display:grid;gap:12px;margin:0;border:0;padding:0}legend{margin-bottom:13px;font-size:14px;font-weight:700}
 		.mode-option{display:flex;align-items:center;gap:13px;border:1px solid #e3eae4;border-radius:11px;padding:16px;cursor:pointer;transition:.15s}
 		.mode-option:has(input:checked){border-color:#70c466;background:#f5fbf3;box-shadow:0 0 0 3px #14a80012}
@@ -230,7 +282,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 		#login-panel h2{margin:0 0 8px;font-size:19px}#login-panel>p{color:var(--muted);font-size:12px}
 		.save-message{font-size:12px;line-height:1.6}.success{color:#16850d}.error{color:#b42318}
 		[hidden]{display:none!important}
-		@media(max-width:760px){.account-page{padding:0 15px 45px}.topbar{height:68px}.brand{font-size:16px}.brand img{width:42px;height:42px}.intro{padding:30px 0 18px}.intro h1{font-size:28px}.intro p{font-size:13px}.account-layout{grid-template-columns:1fr;gap:13px}.side-navigation{position:static;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:6px}.side-item{justify-content:center;gap:6px;padding:10px 5px;font-size:10px}.side-item>span{width:22px;height:22px}.account-card{min-height:0;padding:20px 16px}.account-card:has(#projects-frame:not([hidden])),.account-card:has(#history-frame:not([hidden])){padding:0}.mode-option{padding:13px;gap:10px}.profile-fields{grid-template-columns:1fr;gap:13px}.profile-wide{grid-column:auto}}
+		@media(max-width:760px){.account-page{padding:0 15px 45px}.intro{padding:30px 0 18px}.intro h1{font-size:28px}.intro p{font-size:13px}.account-layout{grid-template-columns:1fr;gap:13px}.side-navigation{position:static;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:6px}.side-item{justify-content:center;gap:6px;padding:10px 5px;font-size:10px}.side-item>span{width:22px;height:22px}.account-card{min-height:0;padding:20px 16px}.account-card:has(#projects-panel:not([hidden])){padding:0}.mode-option{padding:13px;gap:10px}.profile-fields{grid-template-columns:1fr;gap:13px}.profile-wide{grid-column:auto}}
 		@media(max-width:430px){.side-item{flex-direction:column;gap:3px}}
 	</style>
 </Layout>

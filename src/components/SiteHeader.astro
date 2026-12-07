@@ -10,7 +10,7 @@ const { home = false } = Astro.props;
 			<img src="/brand-logo.png" alt="549 Game Studio" />
 		</a>
 		<a class="brand-copy" href="https://work.549gamestudio.com/" aria-label="Ir al inicio de 549Work">
-			<span class="brand-word">549<span>work</span></span><small>549.GameStudio</small>
+			<span class="brand-word"><span class="brand-black">5</span><span class="brand-red">4</span><span class="brand-black">9</span><span class="brand-green">.Work</span></span><small>549.GameStudio</small>
 		</a>
 	</div>
 	<nav class="site-nav" aria-label="Navegación principal">
@@ -29,7 +29,8 @@ const { home = false } = Astro.props;
 	.brand-image-link{display:flex;align-items:center}.brand-image-link img{display:block;width:52px;height:52px;object-fit:contain}
 	.brand-copy{display:grid;gap:1px}
 	.brand-copy{text-decoration:none}
-	.brand-word{color:#14a800;font-family:'Skranji',cursive;font-size:35px;font-weight:400;line-height:.95;letter-spacing:0}
+	.brand-word{font-family:'Skranji',cursive;font-size:35px;font-weight:400;line-height:.95;letter-spacing:0}
+	.brand-black{color:#151515}.brand-red{color:#e03131}.brand-green{color:#14a800}
 	.brand-copy small{margin-left:2px;color:#77847b;font:500 8px 'DM Sans',sans-serif;letter-spacing:.8px;line-height:1.2}
 	.site-nav{display:flex;align-items:center;gap:clamp(14px,2vw,26px)}
 	.site-nav>a{color:#34463a;font-size:12px;font-weight:500;text-decoration:none;white-space:nowrap}

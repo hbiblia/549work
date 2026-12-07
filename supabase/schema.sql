@@ -86,6 +86,16 @@ create table if not exists public.project_attachments (
   file_size bigint not null check (file_size > 0 and file_size <= 10485760),
   created_at timestamptz not null default now()
 );
+create table if not exists public.project_notifications (
+  id uuid primary key default gen_random_uuid(),
+  project_id uuid not null references public.projects(id) on delete cascade,
+  recipient_id uuid not null references auth.users(id) on delete cascade,
+  type text not null,
+  title text not null,
+  message text not null,
+  created_at timestamptz not null default now(),
+  read_at timestamptz
+);
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
@@ -113,9 +123,16 @@ on conflict (id) do update set
   allowed_mime_types = excluded.allowed_mime_types;
 
 alter table public.project_attachments enable row level security;
+alter table public.project_notifications enable row level security;
 revoke all on public.project_attachments from anon, authenticated;
 grant select, insert on public.project_attachments to authenticated;
 grant select on public.project_attachments to anon;
+revoke all on public.project_notifications from anon, authenticated;
+grant select on public.project_notifications to authenticated;
+drop policy if exists "Clients can read their project notifications" on public.project_notifications;
+create policy "Clients can read their project notifications"
+  on public.project_notifications for select to authenticated
+  using (recipient_id = auth.uid());
 
 drop policy if exists "Anyone can view attachments for open projects" on public.project_attachments;
 create policy "Anyone can view attachments for open projects"
@@ -293,6 +310,72 @@ end;
 $$;
 revoke all on function public.admin_accept_project(uuid, uuid, integer) from public;
 grant execute on function public.admin_accept_project(uuid, uuid, integer) to authenticated;
+
+create or replace function public.admin_take_project(
+  p_project_id uuid,
+  p_initial_payment_percent integer
+)
+returns table (out_project_id uuid, out_payment_amount numeric, out_currency text)
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_user_id uuid := auth.uid();
+  v_project public.projects%rowtype;
+  v_merchant_id text;
+  v_amount numeric(12,2);
+begin
+  if v_user_id is null then
+    raise exception 'Inicia sesión para aceptar este trabajo' using errcode = '28000';
+  end if;
+  if not exists (
+    select 1 from public.marketplace_profiles
+    where user_id = v_user_id and role = 'admin'
+  ) then
+    raise exception 'Solo el administrador puede aceptar trabajos' using errcode = '42501';
+  end if;
+  if p_initial_payment_percent is null or p_initial_payment_percent not in (50, 100) then
+    raise exception 'El anticipo debe ser 50%% o 100%%';
+  end if;
+  select paypal_merchant_id into v_merchant_id
+  from public.marketplace_profiles
+  where user_id = v_user_id and paypal_onboarded = true;
+  if v_merchant_id is null or v_merchant_id = '' then
+    raise exception 'Conecta y habilita tu cuenta PayPal antes de aceptar trabajos';
+  end if;
+
+  select * into v_project from public.projects
+  where id = p_project_id and status = 'open'
+  for update;
+  if not found then raise exception 'Este proyecto ya no está disponible'; end if;
+  if v_project.owner_id = v_user_id then
+    raise exception 'No puedes aceptar tu propio proyecto';
+  end if;
+
+  v_amount := round(v_project.budget * p_initial_payment_percent / 100, 2);
+  update public.projects
+  set status = 'awaiting_payment',
+      assigned_professional_id = v_user_id,
+      initial_payment_percent = p_initial_payment_percent,
+      initial_payment_amount = v_amount,
+      payment_status = 'pending'
+  where id = p_project_id;
+
+  insert into public.project_notifications (project_id, recipient_id, type, title, message)
+  values (
+    p_project_id,
+    v_project.owner_id,
+    'work_accepted',
+    'Tu proyecto fue aceptado',
+    '549Work aceptó trabajar en “' || v_project.title || '”. Confirma el anticipo desde Mis proyectos para iniciar el trabajo.'
+  );
+
+  return query select p_project_id, v_amount, v_project.currency;
+end;
+$$;
+revoke all on function public.admin_take_project(uuid, integer) from public, anon;
+grant execute on function public.admin_take_project(uuid, integer) to authenticated;
 
 alter table public.monthly_point_balances enable row level security;
 revoke all on public.monthly_point_balances from anon, authenticated;

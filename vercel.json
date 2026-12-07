@@ -4,6 +4,17 @@
   "framework": "astro",
   "redirects": [
     {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "549work.vercel.app"
+        }
+      ],
+      "destination": "https://work.549gamestudio.com/",
+      "statusCode": 308
+    },
+    {
       "source": "/:path*",
       "has": [
         {

@@ -1,5 +1,18 @@
 {
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
-  "framework": "astro"
+  "framework": "astro",
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "549work.vercel.app"
+        }
+      ],
+      "destination": "https://work.549gamestudio.com/:path*",
+      "statusCode": 308
+    }
+  ]
 }

@@ -67,6 +67,15 @@ import Layout from '../layouts/Layout.astro';
 			<div id="attachment-list" class="attachment-list"></div>
 		</section>
 	</div>
+	<div class="confirm-overlay" id="accept-confirm-modal" hidden>
+		<button class="confirm-backdrop" id="cancel-accept-backdrop" type="button" aria-label="Cancelar confirmación"></button>
+		<section class="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="accept-confirm-title" aria-describedby="accept-confirm-description">
+			<div class="confirm-icon">✓</div>
+			<h2 id="accept-confirm-title">¿Aceptar este trabajo?</h2>
+			<p id="accept-confirm-description">El cliente recibirá una notificación y deberá pagar el anticipo para iniciar el proyecto.</p>
+			<div class="confirm-actions"><button id="cancel-accept" type="button" class="confirm-cancel">Volver</button><button id="confirm-accept-project" type="button" class="confirm-accept">Aceptar trabajo</button></div>
+		</section>
+	</div>
 	<script>
 		import { createClient, type User } from '@supabase/supabase-js';
 		const url=import.meta.env.PUBLIC_SUPABASE_URL;
@@ -163,16 +172,27 @@ import Layout from '../layouts/Layout.astro';
 			const {error}=await supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo:window.location.href}});
 			if(error)state.textContent=error.message;
 		});
-		$('#accept').addEventListener('click',async()=>{
+		const acceptConfirm=$('#accept-confirm-modal');
+		const closeAcceptConfirm=()=>{acceptConfirm.hidden=true;document.body.classList.remove('confirm-open');};
+		$('#accept').addEventListener('click',()=>{
+			acceptConfirm.hidden=false;
+			document.body.classList.add('confirm-open');
+		});
+		$('#cancel-accept').addEventListener('click',closeAcceptConfirm);
+		$('#cancel-accept-backdrop').addEventListener('click',closeAcceptConfirm);
+		$('#confirm-accept-project').addEventListener('click',async()=>{
 			const button=$('#accept') as HTMLButtonElement;
 			const message=$('#accept-message');
 			if(!supabase||!currentUser)return;
+			const confirmButton=$('#confirm-accept-project') as HTMLButtonElement;
+			confirmButton.disabled=true;confirmButton.textContent='Procesando…';
 			button.disabled=true;button.textContent='Procesando…';message.textContent='';
 			const {data,error}=await supabase.rpc('admin_take_project',{
 				p_project_id:projectId,
 				p_initial_payment_percent:Number(($('#percent') as HTMLSelectElement).value),
 			});
-			if(error){button.disabled=false;button.textContent='Reintentar';message.textContent=error.message;message.className='accept-message error';return;}
+			if(error){button.disabled=false;button.textContent='Reintentar';confirmButton.disabled=false;confirmButton.textContent='Reintentar';message.textContent=error.message;message.className='accept-message error';return;}
+			closeAcceptConfirm();
 			message.textContent=`Trabajo aceptado. El cliente recibirá una notificación en Mis proyectos. Anticipo: ${money(Number(data?.[0]?.out_payment_amount),data?.[0]?.out_currency??'USD')}.`;
 			message.className='accept-message success';
 			button.textContent='Trabajo aceptado';
@@ -194,6 +214,7 @@ import Layout from '../layouts/Layout.astro';
 		$('#close-image').addEventListener('click',closeImage);
 		imageModal.addEventListener('click',event=>{if(event.target===imageModal)closeImage();});
 		document.addEventListener('keydown',event=>{if(event.key==='Escape'){if(!imageModal.hidden)closeImage();else if(!attachmentsModal.hidden)closeAttachments();}});
+		document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!acceptConfirm.hidden)closeAcceptConfirm();});
 		await loadProject();
 		await updateRole();
 		if(supabase)supabase.auth.onAuthStateChange(()=>void updateRole());
@@ -213,6 +234,7 @@ import Layout from '../layouts/Layout.astro';
 		.attachment-file{display:flex;max-width:100%;align-items:center;overflow-wrap:anywhere;border:1px solid #e1e9e2;border-radius:9px;padding:12px 14px;color:#19850f;font-size:12px;text-decoration:none}.attachment-file:hover{background:#f3faf1}
 		.project-side{display:grid;gap:14px}.budget-card,.accept-card,.login-card,.admin-note{padding:21px}.budget-card{display:grid;gap:7px}.budget-card small{color:var(--muted);font-size:12px}.budget-card strong{color:#16880d;font-size:27px}.budget-card span{color:#7d8980;font-size:11px}
 		.accept-card h2,.login-card h2{margin:0 0 8px;font-size:17px}.accept-card>p,.login-card>p{margin:0 0 16px;color:var(--muted);font-size:12px;line-height:1.6}.accept-card label{display:grid;gap:7px;margin-bottom:13px;color:#56655b;font-size:12px}.accept-card select{height:44px;border:1px solid #dce5de;border-radius:8px;background:white;padding:0 11px;color:#293a30}.accept-button,.login-button{width:100%;border:0;border-radius:999px;background:var(--green);padding:14px 18px;color:#fff;font-size:13px;font-weight:700;cursor:pointer}.accept-button:hover,.login-button:hover{background:#108e00}.accept-button:disabled{opacity:.65;cursor:wait}.accept-message{font-size:11px;line-height:1.6}.accept-message.error{color:#b42318}.accept-message.success{color:#16850d}.admin-note{color:#6b796f;font-size:12px;line-height:1.6}.login-card[hidden],.accept-card[hidden],.admin-note[hidden]{display:none}
+		.confirm-overlay[hidden]{display:none}.confirm-overlay{position:fixed;z-index:40;inset:0;display:grid;place-items:center;padding:18px}.confirm-backdrop{position:absolute;inset:0;width:100%;height:100%;border:0;background:#12251ad9;backdrop-filter:blur(3px);cursor:default}.confirm-dialog{position:relative;width:min(100%,420px);border:1px solid #e5ebe5;border-radius:16px;background:#fff;padding:27px;box-shadow:0 25px 70px #07170e44}.confirm-icon{display:grid;width:38px;height:38px;place-items:center;border-radius:50%;background:#eff8ed;color:#21851a;font-size:18px;font-weight:700}.confirm-dialog h2{margin:14px 0 7px;color:#203128;font-size:20px}.confirm-dialog p{margin:0;color:#6b796f;font-size:12px;line-height:1.7}.confirm-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:22px}.confirm-cancel,.confirm-accept{border:1px solid #dfe7df;border-radius:999px;background:#fff;padding:11px 15px;color:#59685e;font-size:12px;font-weight:600;cursor:pointer}.confirm-accept{border-color:#14a800;background:#14a800;color:#fff}.confirm-accept:hover{background:#108e00}.confirm-accept:disabled{opacity:.6;cursor:wait}.confirm-open{overflow:hidden}
 		.image-modal{position:fixed;z-index:30;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#101712ed;padding:24px}.image-modal[hidden]{display:none}.image-modal img{max-width:min(94vw,1200px);max-height:84vh;object-fit:contain}.image-modal p{color:#fff;font-size:12px}.image-close{position:absolute;top:18px;right:22px;width:42px;height:42px;border:0;border-radius:50%;background:#ffffff20;color:#fff;font-size:29px;cursor:pointer}.image-open{overflow:hidden}
 		.attachments-modal{position:fixed;z-index:20;inset:0;display:grid;place-items:center;padding:18px}.attachments-modal[hidden]{display:none}.attachments-backdrop{position:absolute;inset:0;background:#12251ad9;backdrop-filter:blur(3px)}.attachments-dialog{position:relative;width:min(100%,560px);max-height:88vh;overflow:auto;border:1px solid #e4eae5;border-radius:16px;background:#fff;padding:28px;box-shadow:0 25px 70px #07170e44}.attachments-close{position:absolute;top:10px;right:14px;border:0;background:transparent;color:#748078;font-size:27px;cursor:pointer}.attachments-dialog .eyebrow{color:#21851a;font:10px monospace;letter-spacing:1px}.attachments-dialog h2{margin:10px 32px 5px 0;color:#193728;font-size:22px}.attachments-dialog>p{margin:0 0 18px;color:#718076;font-size:12px}.attachment-list{display:grid;gap:9px}
 		:global(.image-open){overflow:hidden}

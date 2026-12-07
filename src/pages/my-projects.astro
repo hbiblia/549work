@@ -33,6 +33,18 @@ import Layout from '../layouts/Layout.astro';
 			</form>
 		</section>
 	</div>
+	<div class="confirm-overlay" id="confirm-modal" hidden>
+		<button class="confirm-backdrop" type="button" data-close-confirm aria-label="Cerrar confirmación"></button>
+		<section class="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-description">
+			<div class="confirm-icon">!</div>
+			<h2 id="confirm-title">¿Confirmas esta acción?</h2>
+			<p id="confirm-description"></p>
+			<div class="confirm-actions">
+				<button type="button" class="confirm-cancel" data-close-confirm>Cancelar</button>
+				<button type="button" class="confirm-accept" id="confirm-accept">Confirmar</button>
+			</div>
+		</section>
+	</div>
 	<script>
 		import { createClient, type User } from '@supabase/supabase-js';
 		const url=import.meta.env.PUBLIC_SUPABASE_URL;
@@ -131,19 +143,48 @@ import Layout from '../layouts/Layout.astro';
 		const editModal=document.querySelector<HTMLElement>('#edit-modal')!;
 		const editForm=document.querySelector<HTMLFormElement>('#edit-form')!;
 		const closeEdit=()=>{editModal.hidden=true;document.body.classList.remove('edit-open');};
-		document.querySelectorAll('[data-close-edit]').forEach(button=>button.addEventListener('click',closeEdit));
+		const confirmModal=document.querySelector<HTMLElement>('#confirm-modal')!;
+		const confirmAccept=document.querySelector<HTMLButtonElement>('#confirm-accept')!;
+		let pendingConfirm:(()=>Promise<void>)|null=null;
+		const closeConfirm=()=>{confirmModal.hidden=true;document.body.classList.remove('confirm-open');pendingConfirm=null;confirmAccept.disabled=false;confirmAccept.textContent='Confirmar';confirmAccept.classList.remove('danger');};
+		const askConfirm=(title:string,description:string,actionLabel:string,action:()=>Promise<void>,danger=false)=>{
+			document.querySelector<HTMLElement>('#confirm-title')!.textContent=title;
+			document.querySelector<HTMLElement>('#confirm-description')!.textContent=description;
+			confirmAccept.textContent=actionLabel;
+			confirmAccept.classList.toggle('danger',danger);
+			pendingConfirm=action;
+			confirmModal.hidden=false;
+			document.body.classList.add('confirm-open');
+		};
+		const requestCloseEdit=()=>{
+			if(editForm.dataset.dirty==='true'){
+				askConfirm('Descartar cambios', 'Hay cambios sin guardar en este pedido. ¿Quieres salir y descartarlos?', 'Descartar cambios',async()=>{editForm.dataset.dirty='false';closeEdit();});
+				return;
+			}
+			closeEdit();
+		};
+		document.querySelectorAll('[data-close-edit]').forEach(button=>button.addEventListener('click',requestCloseEdit));
+		editForm.addEventListener('input',()=>{editForm.dataset.dirty='true';});
+		document.querySelectorAll('[data-close-confirm]').forEach(button=>button.addEventListener('click',closeConfirm));
+		confirmAccept.addEventListener('click',async()=>{
+			if(!pendingConfirm)return;
+			const action=pendingConfirm;
+			confirmAccept.disabled=true;confirmAccept.textContent='Procesando…';
+			await action();
+			if(!confirmModal.hidden)closeConfirm();
+		});
 		list.addEventListener('click',event=>{
 			const deleteButton=(event.target as HTMLElement).closest<HTMLButtonElement>('[data-delete]');
 			if(deleteButton){
 				if(!supabase||!user)return;
 				const project=dataProjectCache.find(item=>item.id===deleteButton.dataset.delete);
-				if(!project||!window.confirm(`¿Eliminar “${project.title}”? Esta acción no se puede deshacer.`))return;
-				void (async()=>{
-					deleteButton.disabled=true;deleteButton.textContent='Eliminando…';
+				if(!project)return;
+				askConfirm('Eliminar pedido',`¿Seguro que quieres eliminar “${project.title}”? Se borrarán también sus archivos adjuntos. Esta acción no se puede deshacer.`,'Eliminar pedido',async()=>{
 					const {error}=await supabase.rpc('delete_my_project',{p_project_id:project.id});
-					if(error){deleteButton.disabled=false;deleteButton.textContent='Reintentar';status.textContent=error.message;return;}
+					if(error){status.textContent=error.message;return;}
+					closeConfirm();
 					await load();
-				})();
+				},true);
 				return;
 			}
 			const button=(event.target as HTMLElement).closest<HTMLButtonElement>('[data-edit]');
@@ -155,6 +196,7 @@ import Layout from '../layouts/Layout.astro';
 			(editForm.elements.namedItem('category') as HTMLSelectElement).value=project.category;
 			(editForm.elements.namedItem('budget') as HTMLInputElement).value=String(project.budget);
 			(editForm.elements.namedItem('description') as HTMLTextAreaElement).value=project.description;
+			editForm.dataset.dirty='false';
 			document.querySelector<HTMLElement>('#edit-message')!.textContent='';
 			editModal.hidden=false;document.body.classList.add('edit-open');
 		});
@@ -189,21 +231,25 @@ import Layout from '../layouts/Layout.astro';
 			});
 			submit.disabled=false;submit.textContent='Guardar cambios';
 			if(error){message.textContent=error.message;message.className='edit-error';return;}
-			closeEdit();await load();
+			editForm.dataset.dirty='false';closeEdit();await load();
 		});
-		document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!editModal.hidden)closeEdit();});
-		list.addEventListener('click',async event=>{
+		document.addEventListener('keydown',event=>{if(event.key==='Escape'){if(!confirmModal.hidden)closeConfirm();else if(!editModal.hidden)requestCloseEdit();}});
+		list.addEventListener('click',event=>{
 			const button=(event.target as HTMLElement).closest<HTMLButtonElement>('[data-pay]');
 			if(!button||!supabase||!user)return;
-			button.disabled=true;button.textContent='Conectando con PayPal…';
-			try{
-				const {data}=await supabase.auth.getSession();
-				const response=await fetch('/api/paypal/create-order',{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${data.session?.access_token??''}`},body:JSON.stringify({projectId:button.dataset.pay})});
-				const result=await response.json();
-				if(!response.ok)throw new Error(result.error??'No se pudo iniciar el pago.');
-				if(embedded&&window.top)window.top.location.assign(result.approvalUrl);
-				else window.location.assign(result.approvalUrl);
-			}catch(error){status.textContent=error instanceof Error?error.message:'Error al conectar con PayPal.';button.disabled=false;button.textContent='Reintentar pago ↗';}
+			const project=dataProjectCache.find(item=>item.id===button.dataset.pay);
+			if(!project)return;
+			askConfirm('Confirmar anticipo',`Vas a continuar a PayPal para pagar ${money(Number(project.initial_payment_amount),project.currency)} como anticipo de “${project.title}”. ¿Deseas continuar?`,'Continuar a PayPal',async()=>{
+				button.disabled=true;button.textContent='Conectando con PayPal…';
+				try{
+					const {data}=await supabase.auth.getSession();
+					const response=await fetch('/api/paypal/create-order',{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${data.session?.access_token??''}`},body:JSON.stringify({projectId:button.dataset.pay})});
+					const result=await response.json();
+					if(!response.ok)throw new Error(result.error??'No se pudo iniciar el pago.');
+					if(embedded&&window.top)window.top.location.assign(result.approvalUrl);
+					else window.location.assign(result.approvalUrl);
+				}catch(error){status.textContent=error instanceof Error?error.message:'Error al conectar con PayPal.';button.disabled=false;button.textContent='Reintentar pago ↗';}
+			});
 		});
 		void load();
 	</script>
@@ -305,6 +351,21 @@ import Layout from '../layouts/Layout.astro';
 		#edit-message{font-size:11px}
 		#edit-message.edit-error{color:#b42318}
 		.edit-open{overflow:hidden}
+		.confirm-overlay[hidden]{display:none}
+		.confirm-overlay{position:fixed;z-index:60;inset:0;display:grid;place-items:center;padding:18px}
+		.confirm-backdrop{position:absolute;inset:0;width:100%;height:100%;border:0;background:#12251ad9;backdrop-filter:blur(3px);cursor:default}
+		.confirm-dialog{position:relative;width:min(100%,420px);border:1px solid #e5ebe5;border-radius:16px;background:#fff;padding:27px;box-shadow:0 25px 70px #07170e44}
+		.confirm-icon{display:grid;width:38px;height:38px;place-items:center;border-radius:50%;background:#fff2e9;color:#bd5c20;font-size:19px;font-weight:700}
+		.confirm-dialog h2{margin:14px 0 7px;color:#203128;font-size:20px}
+		.confirm-dialog p{margin:0;color:#6b796f;font-size:12px;line-height:1.7}
+		.confirm-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:22px}
+		.confirm-cancel,.confirm-accept{border:1px solid #dfe7df;border-radius:999px;background:#fff;padding:11px 15px;color:#59685e;font-size:12px;font-weight:600;cursor:pointer}
+		.confirm-accept{border-color:#14a800;background:#14a800;color:#fff}
+		.confirm-accept:hover{background:#108e00}
+		.confirm-accept.danger{border-color:#b42318;background:#b42318}
+		.confirm-accept.danger:hover{background:#951d14}
+		.confirm-accept:disabled{opacity:.6;cursor:wait}
+		.confirm-open{overflow:hidden}
 		@media(max-width:560px){#project-list .progress{padding:15px 10px 11px}#project-list .progress-step small{font-size:8px}}
 		@media(max-width:560px){#project-list .project{padding:18px 16px}#project-list .payment{align-items:stretch;flex-direction:column}#project-list .pay-button{width:100%}.edit-dialog{padding:25px 18px}.edit-actions>*{flex:1}#project-list .chat-message{max-width:94%}#project-list .chat-form{grid-template-columns:1fr}#project-list .chat-form button{justify-self:end}}
 	</style>

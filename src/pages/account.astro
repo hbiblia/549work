@@ -30,6 +30,7 @@ import Layout from '../layouts/Layout.astro';
 					<p id="login-error" class="error" aria-live="polite"></p>
 				</div>
 				<iframe id="projects-frame" title="Mis proyectos" hidden></iframe>
+				<iframe id="history-frame" title="Historial de proyectos" hidden aria-hidden="true" tabindex="-1"></iframe>
 				<section id="profile-panel" hidden>
 					<div class="section-heading"><div class="eyebrow">TU INFORMACIÓN</div><h2>Perfil</h2><p>Completa tus datos básicos para que podamos identificarte y contactarte.</p></div>
 					<form id="profile-form">
@@ -77,6 +78,7 @@ import Layout from '../layouts/Layout.astro';
 		const profilePanel=$('#profile-panel');
 		const profileForm=$('#profile-form') as HTMLFormElement;
 		const projectsFrame=$('#projects-frame') as HTMLIFrameElement;
+		const historyFrame=$('#history-frame') as HTMLIFrameElement;
 		let user:User|null=null;
 		let activeView='profile';
 		const freelanceEligible=(email:string|undefined)=>email?.trim().toLowerCase()==='hbiblia@gmail.com';
@@ -89,8 +91,11 @@ import Layout from '../layouts/Layout.astro';
 			$('#account-sidebar').hidden=!user;
 			profilePanel.hidden=!user||activeView!=='profile';
 			form.hidden=!user||activeView!=='settings';
-			projectsFrame.hidden=!user||!['projects','history'].includes(activeView);
+			projectsFrame.hidden=!user||activeView!=='projects';
+			historyFrame.hidden=!user||activeView!=='history';
 			if(!user)return;
+			if(!projectsFrame.src)projectsFrame.src='/my-projects?embed=1';
+			if(!historyFrame.src)historyFrame.src='/my-projects?view=history&embed=1';
 			const metadata=user.user_metadata??{};
 			const {data:profileData,error:profileError}=await supabase.from('marketplace_profiles').select('account_type,display_name,phone,country,bio').eq('user_id',user.id).maybeSingle();
 			if(profileError){$('#profile-message').textContent=profileError.message;}
@@ -118,13 +123,11 @@ import Layout from '../layouts/Layout.astro';
 			loginPanel.hidden=true;
 			profilePanel.hidden=!user||activeView!=='profile';
 			form.hidden=!user||activeView!=='settings';
-			projectsFrame.hidden=!user||!['projects','history'].includes(activeView);
+			projectsFrame.hidden=!user||activeView!=='projects';
+			historyFrame.hidden=!user||activeView!=='history';
 			if(activeView==='projects'||activeView==='history'){
-				const params=new URLSearchParams({embed:'1'});
-				if(activeView==='history')params.set('view','history');
-				projectsFrame.title=activeView==='history'?'Historial de proyectos':'Mis proyectos';
-				const nextSrc=`/my-projects?${params.toString()}`;
-				if(projectsFrame.getAttribute('src')!==nextSrc)projectsFrame.src=nextSrc;
+				if(activeView==='projects'&&!projectsFrame.src)projectsFrame.src='/my-projects?embed=1';
+				if(activeView==='history'&&!historyFrame.src)historyFrame.src='/my-projects?view=history&embed=1';
 			}
 		}));
 		profileForm.addEventListener('submit',async event=>{
@@ -146,9 +149,10 @@ import Layout from '../layouts/Layout.astro';
 			message.className='save-message success';
 		});
 		window.addEventListener('message',event=>{
-			if(event.origin!==window.location.origin||event.source!==projectsFrame.contentWindow)return;
+			if(event.origin!==window.location.origin||![projectsFrame.contentWindow,historyFrame.contentWindow].includes(event.source as Window))return;
 			if(event.data?.type==='my-projects-resize'&&Number.isFinite(event.data.height)){
-				projectsFrame.style.height=`${Math.max(460,Math.min(3000,Number(event.data.height)))}px`;
+				const frame=event.source===historyFrame.contentWindow?historyFrame:projectsFrame;
+				frame.style.height=`${Math.max(460,Math.min(3000,Number(event.data.height)))}px`;
 			}
 			if(event.data?.type==='my-projects-counts'){
 				const active=$('#active-project-count');
@@ -213,8 +217,8 @@ import Layout from '../layouts/Layout.astro';
 		.account-card{min-height:270px;border:1px solid var(--line);border-radius:15px;background:white;padding:28px;box-shadow:0 6px 22px #173b2908}.account-card:has(#projects-frame:not([hidden])){min-height:0;border:0;border-radius:0;background:transparent;padding:0;box-shadow:none}.loading{color:var(--muted);font-size:13px}
 		.section-heading{margin-bottom:22px}.section-heading h2{margin:8px 0;color:#193728;font-size:23px}.section-heading p{margin:0;color:var(--muted);font-size:12px;line-height:1.6}
 		.profile-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-bottom:20px}.profile-fields label{display:grid;gap:7px;color:#4f5f54;font-size:12px;font-weight:600}.profile-fields input,.profile-fields select,.profile-fields textarea{width:100%;height:44px;border:1px solid #dce5de;border-radius:8px;background:#fff;padding:0 12px;color:#293a30;font:400 13px 'DM Sans',Arial,sans-serif;outline:none}.profile-fields select{appearance:auto;cursor:pointer}.profile-fields input:focus,.profile-fields select:focus,.profile-fields textarea:focus{border-color:#79c46f;box-shadow:0 0 0 3px #14a80012}.profile-fields input:disabled{background:#f5f7f5;color:#7a877e}.profile-fields textarea{height:auto;resize:vertical;min-height:95px;padding:12px}.profile-wide{grid-column:1/-1}.optional{color:#89948c;font-size:10px;font-weight:400}
-		#projects-frame{display:block;width:100%;height:720px;min-height:460px;border:0;border-radius:10px;background:#fff}
-		#projects-frame[hidden]{display:none}
+		#projects-frame,#history-frame{display:block;width:100%;height:720px;min-height:460px;border:0;border-radius:10px;background:#fff}
+		#projects-frame[hidden],#history-frame[hidden]{display:none}
 		fieldset{display:grid;gap:12px;margin:0;border:0;padding:0}legend{margin-bottom:13px;font-size:14px;font-weight:700}
 		.mode-option{display:flex;align-items:center;gap:13px;border:1px solid #e3eae4;border-radius:11px;padding:16px;cursor:pointer;transition:.15s}
 		.mode-option:has(input:checked){border-color:#70c466;background:#f5fbf3;box-shadow:0 0 0 3px #14a80012}
@@ -226,7 +230,7 @@ import Layout from '../layouts/Layout.astro';
 		#login-panel h2{margin:0 0 8px;font-size:19px}#login-panel>p{color:var(--muted);font-size:12px}
 		.save-message{font-size:12px;line-height:1.6}.success{color:#16850d}.error{color:#b42318}
 		[hidden]{display:none!important}
-		@media(max-width:760px){.account-page{padding:0 15px 45px}.topbar{height:68px}.brand{font-size:16px}.brand img{width:42px;height:42px}.intro{padding:30px 0 18px}.intro h1{font-size:28px}.intro p{font-size:13px}.account-layout{grid-template-columns:1fr;gap:13px}.side-navigation{position:static;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:6px}.side-item{justify-content:center;gap:6px;padding:10px 5px;font-size:10px}.side-item>span{width:22px;height:22px}.account-card{min-height:0;padding:20px 16px}.account-card:has(#projects-frame:not([hidden])){padding:0}.mode-option{padding:13px;gap:10px}.profile-fields{grid-template-columns:1fr;gap:13px}.profile-wide{grid-column:auto}}
+		@media(max-width:760px){.account-page{padding:0 15px 45px}.topbar{height:68px}.brand{font-size:16px}.brand img{width:42px;height:42px}.intro{padding:30px 0 18px}.intro h1{font-size:28px}.intro p{font-size:13px}.account-layout{grid-template-columns:1fr;gap:13px}.side-navigation{position:static;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:6px}.side-item{justify-content:center;gap:6px;padding:10px 5px;font-size:10px}.side-item>span{width:22px;height:22px}.account-card{min-height:0;padding:20px 16px}.account-card:has(#projects-frame:not([hidden])),.account-card:has(#history-frame:not([hidden])){padding:0}.mode-option{padding:13px;gap:10px}.profile-fields{grid-template-columns:1fr;gap:13px}.profile-wide{grid-column:auto}}
 		@media(max-width:430px){.side-item{flex-direction:column;gap:3px}}
 	</style>
 </Layout>

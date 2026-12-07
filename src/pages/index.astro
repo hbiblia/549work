@@ -5,7 +5,7 @@ import Layout from '../layouts/Layout.astro';
 	<div class="app">
 		<header class="nav">
 			<a href="https://549gamestudio.com" class="brand" aria-label="Ir a 549 Game Studio"><img class="brand-logo" src="/brand-logo.png" alt="549 Game Studio" /><span>549<span class="green">work</span></span></a>
-			<nav class="main-nav" aria-label="Navegación principal"><a class="nav-link" href="#projects">Explorar proyectos</a><a class="nav-link" id="my-projects-link" href="/my-projects" hidden>Mis proyectos</a><a class="nav-link" id="my-account-link" href="/account" hidden>Mi cuenta</a><span class="points-pill" id="points-badge" hidden></span><a class="button primary publish-nav" href="/publish">Publicar un pedido <b>＋</b></a><button class="user-button" id="account" hidden></button></nav>
+			<nav class="main-nav" aria-label="Navegación principal"><a class="nav-link" id="my-account-link" href="/account" hidden>Mi cuenta</a><span class="points-pill" id="points-badge" hidden></span><a class="button primary publish-nav" href="/publish">Publicar un pedido <b>＋</b></a><button class="user-button" id="account" hidden></button></nav>
 		</header>
 		<main>
 			<div class="payment-banner" id="payment-banner" hidden aria-live="polite"></div>
@@ -100,7 +100,6 @@ import Layout from '../layouts/Layout.astro';
 			const account = $('#account') as HTMLButtonElement;
 			account.hidden = !user;
 			account.textContent = user ? `Salir (${user.user_metadata.full_name?.split(' ')[0] ?? 'cuenta'})` : '';
-			$('#my-projects-link').hidden = !user;
 			$('#my-account-link').hidden = !user;
 			$('#points-badge').hidden = !user;
 			if(user) {

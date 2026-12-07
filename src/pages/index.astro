@@ -4,23 +4,14 @@ import Layout from '../layouts/Layout.astro';
 <Layout>
 	<div class="app">
 		<header class="nav">
-			<a href="/" class="brand"><img class="brand-logo" src="/brand-logo.png" alt="549 Game Studio" /><span>549<span class="green">work</span></span></a>
-			<nav><a class="nav-link" href="#projects">Explorar proyectos</a><a class="nav-link" id="my-projects-link" href="/my-projects" hidden>Mis proyectos</a><a class="nav-link" id="my-account-link" href="/account" hidden>Mi cuenta</a><span class="points-pill" id="points-badge" hidden></span><a class="button primary" href="/publish">Publicar un pedido <b>＋</b></a><button class="user-button" id="account" hidden></button></nav>
+			<a href="https://549gamestudio.com" class="brand" aria-label="Ir a 549 Game Studio"><img class="brand-logo" src="/brand-logo.png" alt="549 Game Studio" /><span>549<span class="green">work</span></span></a>
+			<nav class="main-nav" aria-label="Navegación principal"><a class="nav-link" href="#projects">Explorar proyectos</a><a class="nav-link" id="my-projects-link" href="/my-projects" hidden>Mis proyectos</a><a class="nav-link" id="my-account-link" href="/account" hidden>Mi cuenta</a><span class="points-pill" id="points-badge" hidden></span><a class="button primary publish-nav" href="/publish">Publicar un pedido <b>＋</b></a><button class="user-button" id="account" hidden></button></nav>
 		</header>
 		<main>
 			<div class="payment-banner" id="payment-banner" hidden aria-live="polite"></div>
 			<section class="projects" id="projects">
 				<div class="section-top"><div><div class="eyebrow">PEDIDOS PÚBLICOS</div><h2>Explorar proyectos</h2><p>Encuentra oportunidades que coincidan con tus habilidades.</p></div><div class="count" id="project-count">Cargando...</div></div>
 				<div class="market-layout">
-					<aside class="filters-sidebar">
-						<div class="filter-title">Filtrar por <button class="text-button" id="reset">Limpiar</button></div>
-						<label class="filter-label" for="category-filter">Categoría</label>
-						<select id="category-filter"><option value="">Todas las categorías</option><option>Desarrollo web</option><option>Videojuegos</option><option>Aplicaciones</option><option>Diseño</option><option>Programación</option><option>Otro</option></select>
-						<div class="filter-divider"></div>
-						<label class="filter-label" for="budget-min">Presupuesto mínimo</label><div class="budget-filter"><span>US$</span><input id="budget-min" type="number" min="0" placeholder="Sin mínimo" /></div>
-						<label class="filter-label" for="budget-max">Presupuesto máximo</label><div class="budget-filter"><span>US$</span><input id="budget-max" type="number" min="0" placeholder="Sin máximo" /></div>
-						<div class="filter-divider"></div><div class="filter-caption">Todos los pedidos mostrados están abiertos.</div>
-					</aside>
 					<div class="results-area">
 						<div class="filters"><label class="search">⌕ <input id="query" type="search" placeholder="Buscar proyectos o palabras clave" /></label><select id="sort-order" aria-label="Ordenar proyectos"><option value="newest">Más recientes</option><option value="budget">Mayor presupuesto</option><option value="budget-low">Menor presupuesto</option></select></div>
 						<div class="grid" id="project-list"><div class="loading">Cargando proyectos…</div></div>
@@ -29,14 +20,13 @@ import Layout from '../layouts/Layout.astro';
 				</div>
 			</section>
 		</main>
-		<footer><a href="/" class="brand"><img class="brand-logo small" src="/brand-logo.png" alt="549 Game Studio" /><span>549<span class="green">work</span></span></a><span>Un espacio para buenas ideas y trabajo independiente.</span><span>© 549Work</span></footer>
 	</div>
 	<script>
 		import { createClient, type User } from '@supabase/supabase-js';
 		const url = import.meta.env.PUBLIC_SUPABASE_URL;
 		const key = import.meta.env.PUBLIC_SUPABASE_ANON_KEY;
 		const supabase = url && key ? createClient(url, key) : null;
-		type Project = { id:string; owner_id:string; title:string; category:string; description:string; budget:number; currency:string; status:string; created_at:string; project_attachments?:{storage_path:string;file_name:string;content_type:string}[] };
+		type Project = { id:string; owner_id:string; title:string; category:string; description:string; budget:number; currency:string; status:string; created_at:string; project_attachments?:{storage_path:string;file_name:string;content_type:string}[]; owner_profile?:{display_name?:string|null;country?:string|null;city?:string|null;payment_verified?:boolean;completed_projects?:number}|null };
 		const $ = <T extends Element>(selector:string) => document.querySelector<T>(selector)!;
 		const list = $('#project-list');
 		const empty = $('#empty');
@@ -57,12 +47,9 @@ import Layout from '../layouts/Layout.astro';
 		};
 		const renderProjects = () => {
 			const term = ($('#query') as HTMLInputElement).value.trim().toLowerCase();
-			const category = ($('#category-filter') as HTMLSelectElement).value;
-			const minBudget = Number(($('#budget-min') as HTMLInputElement).value) || 0;
-			const maxBudget = Number(($('#budget-max') as HTMLInputElement).value) || Number.POSITIVE_INFINITY;
 			const order = ($('#sort-order') as HTMLSelectElement).value;
 			const projects = allProjects
-				.filter(p => (!category || p.category === category) && p.budget >= minBudget && p.budget <= maxBudget && (!term || `${p.title} ${p.description} ${p.category}`.toLowerCase().includes(term)))
+				.filter(p => !term || `${p.title} ${p.description} ${p.category}`.toLowerCase().includes(term))
 				.sort((a,b) => order === 'budget' ? b.budget-a.budget : order === 'budget-low' ? a.budget-b.budget : new Date(b.created_at).getTime()-new Date(a.created_at).getTime());
 			count.textContent = `${projects.length} ${projects.length === 1 ? 'proyecto' : 'proyectos'}`;
 			list.innerHTML = projects.map(p => {
@@ -87,17 +74,19 @@ import Layout from '../layouts/Layout.astro';
 				list.innerHTML = '<div class="loading">Agrega las variables de Supabase para conectar el tablón.</div>';
 				return;
 			}
-			const { data, error } = await supabase.from('projects').select('id,owner_id,title,category,description,budget,currency,status,created_at,project_attachments(storage_path,file_name,content_type),owner_profile:marketplace_profiles!projects_owner_id_fkey(display_name,country,payment_verified,completed_projects)').eq('status','open').order('created_at',{ascending:false}).limit(100);
+			const { data, error } = await supabase.from('projects').select('id,owner_id,title,category,description,budget,currency,status,created_at,project_attachments(storage_path,file_name,content_type)').eq('status','open').order('created_at',{ascending:false}).limit(100);
 			if (error) { count.textContent = 'No disponible'; list.innerHTML = `<div class="loading">${safe(error.message)}</div>`; return; }
-			allProjects = (data ?? []) as Project[];
+			const projects=(data??[]) as Project[];
+			const ownerIds=[...new Set(projects.map(project=>project.owner_id))];
+			if(ownerIds.length){
+				const {data:profiles}=await supabase.from('marketplace_profiles').select('user_id,display_name,country,city,payment_verified,completed_projects').in('user_id',ownerIds);
+				const byOwner=new Map((profiles??[]).map((profile:any)=>[profile.user_id,profile]));
+				allProjects=projects.map(project=>({...project,owner_profile:(byOwner.get(project.owner_id) as Project['owner_profile'])??null}));
+			}else allProjects=projects;
 			renderProjects();
 		};
 		$('#query').addEventListener('input',renderProjects);
-		$('#category-filter').addEventListener('change',renderProjects);
-		$('#budget-min').addEventListener('input',renderProjects);
-		$('#budget-max').addEventListener('input',renderProjects);
 		$('#sort-order').addEventListener('change',renderProjects);
-		$('#reset').addEventListener('click',()=>{($('#query') as HTMLInputElement).value='';($('#category-filter') as HTMLSelectElement).value='';($('#budget-min') as HTMLInputElement).value='';($('#budget-max') as HTMLInputElement).value='';($('#sort-order') as HTMLSelectElement).value='newest';renderProjects();});
 		const refreshPoints = async () => {
 			if (!supabase || !currentUser) return;
 			const {data,error}=await supabase.rpc('get_my_monthly_points');
@@ -168,8 +157,26 @@ import Layout from '../layouts/Layout.astro';
 		.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;border:0}.project-card{min-width:0;border:1px solid var(--line);border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:0;box-shadow:0 3px 12px #173b2908}.project-card:hover{border-color:#b8dcb2;box-shadow:0 9px 24px #173b2912;transform:translateY(-2px)}.card-meta{justify-content:flex-start;gap:10px}.tag{font-size:10px;padding:6px 10px}.card-meta time{font-size:10px}.project-card h3{font-size:17px;line-height:1.4;letter-spacing:-.25px;margin:14px 0 8px;color:#203128}.description{font-size:12px;line-height:1.7;color:#6b796f;margin:0;min-height:0;white-space:pre-line;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.card-bottom{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:17px;padding-top:13px;border-top:1px solid #edf1ed}.card-bottom strong{font-size:16px;color:#16880d;white-space:nowrap}.card-attachments{font-size:10px;color:#718076}.details-button{display:flex;align-items:center;justify-content:space-between;margin-top:13px;border:0;background:transparent;padding:4px 0;color:#16850e;font:600 12px 'DM Sans';cursor:pointer;text-align:left}.details-button span{font-size:17px}.details-button:hover{color:#0c7005}
 		.detail-dialog{width:min(100%,760px);padding:34px;max-height:90vh}.detail-meta{display:flex;align-items:center;gap:12px;margin-top:18px;font-size:11px;color:#7a877e}.detail-dialog h2{font-size:28px;line-height:1.25;margin:13px 30px 16px 0;letter-spacing:-.7px}.detail-budget{display:grid;gap:4px;width:max-content;border:1px solid #e1eee0;background:#f6fbf5;border-radius:10px;padding:12px 16px;margin-bottom:22px}.detail-budget small{font-size:10px;color:#6b796f}.detail-budget strong{font-size:20px;color:#16880d}.detail-dialog h3{font-size:14px;margin:20px 0 8px}.full-description{font-size:13px;line-height:1.8;color:#526157;white-space:pre-wrap;overflow-wrap:anywhere}.detail-files{display:flex;flex-wrap:wrap;gap:10px}.attachment-image{width:140px;border:1px solid #e2e9e3;border-radius:9px;background:#fff;overflow:hidden;padding:0;text-align:left;cursor:zoom-in}.attachment-image img{display:block;width:100%;height:100px;object-fit:cover;background:#f3f6f3}.attachment-image span{display:block;padding:8px;font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.attachment-file{display:flex;align-items:center;max-width:100%;overflow-wrap:anywhere;border:1px solid #e1e9e2;border-radius:8px;padding:11px 13px;color:#19850f;font-size:11px;text-decoration:none}.attachment-file:hover{background:#f3faf1}.detail-action{display:flex;align-items:end;gap:12px;border-top:1px solid #e9efea;margin-top:24px;padding-top:18px}.detail-action[hidden]{display:none}.detail-action label{display:grid;gap:7px;font-size:11px;color:#56655b;flex:1}.detail-action select{height:43px;border:1px solid #dce5de;border-radius:8px;padding:0 11px;background:#fff;color:#293a30}.accept-button{border:0;border-radius:999px;background:#14a800;color:#fff;padding:13px 19px;font-size:12px;font-weight:700;cursor:pointer}.accept-button:hover{background:#108e00}.accept-button:disabled{opacity:.65;cursor:wait}.detail-status{font-size:12px;line-height:1.6}.detail-status.success{color:#16850d}.detail-status.error,.login-hint{color:#b42318;font-size:11px}.login-hint{margin-top:15px}.lightbox{z-index:20}.image-dialog{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;width:min(96vw,1100px);height:min(92vh,850px);background:#101712;border-radius:14px;padding:22px}.image-dialog .close{z-index:1;right:10px;top:8px;color:#fff;background:#101712aa;border-radius:50%;width:40px;height:40px}.image-dialog img{max-width:100%;max-height:calc(100% - 35px);object-fit:contain}.image-dialog p{color:#fff;font-size:12px;margin:10px 0 0}
 		.payment-banner{margin:18px 0 0;padding:12px 15px;border:1px solid #d9ecd5;border-radius:8px;background:#f2faf0;color:#237f1a;font-size:11px}.payment-banner[hidden]{display:none}.payment-banner.error{border-color:#f2cccc;background:#fff7f7;color:#a12e2e}
+		.nav{position:sticky;z-index:15;top:0;height:76px;padding:0 max(28px,calc((100vw - 1280px)/2));background:#ffffffed;backdrop-filter:blur(14px);border-bottom:1px solid #e7ece7}
+		.nav .main-nav{display:flex;align-items:center;gap:clamp(16px,2.1vw,32px)}
+		.nav .nav-link{color:#34463a;font-size:12px;font-weight:500;white-space:nowrap;transition:color .15s}
+		.nav .nav-link:hover{color:#14a800}
+		.nav .points-pill{margin-left:2px;padding:9px 13px;border:1px solid #d6ead1;border-radius:999px;background:#f1f9ef;color:#247e1b;font-size:10px;font-weight:700}
+		.nav .publish-nav{min-height:44px;padding:0 21px;border-radius:999px;box-shadow:0 4px 12px #14a80020;font-size:12px;white-space:nowrap}
+		.nav .publish-nav b{margin-left:5px;font-size:15px}
+		.nav .user-button{min-height:42px;border-color:#e1e9e2;background:#f7faf7;padding:0 15px;color:#405448;font-size:11px;white-space:nowrap;transition:border-color .15s,background .15s}
+		.nav .user-button:hover{border-color:#c9dfc5;background:#f0f8ee;color:#247e1b}
+		@media(max-width:820px){.nav{padding:0 18px}.nav .main-nav{gap:12px}.nav .publish-nav{padding:0 14px}.nav .points-pill{padding:8px 10px}}
+		@media(max-width:720px){.nav{height:68px;padding:0 14px}.nav .main-nav{gap:9px}.nav .nav-link{display:none}.nav .publish-nav{min-height:40px;padding:0 12px;font-size:10px}.nav .user-button{min-height:38px;padding:0 10px;font-size:9px}.nav .points-pill{font-size:9px}}
 		:global(body.modal-open){overflow:hidden}
 		@media(max-width:720px){.nav{padding:0 15px}nav{gap:10px}.nav-link{display:none}.nav .primary{padding:10px 13px}.hero{grid-template-columns:1fr auto;padding:27px 3px 21px;gap:10px}.hero h1{font-size:26px;letter-spacing:-1px}.hero-copy>p{max-width:430px}.hero-publish{font-size:9px;padding:10px 12px;gap:7px}.hero-visual{display:none}.projects{padding:26px 0 45px}.section-top h2{font-size:21px}.market-layout{grid-template-columns:1fr;gap:13px}.filters-sidebar{display:grid;grid-template-columns:1fr 1fr;gap:0 10px;padding:12px}.filter-title,.filter-divider,.filter-caption{grid-column:1/-1}.filter-title{margin-bottom:4px}.filter-divider{margin:8px 0}.filter-label{margin:7px 0 4px}.filters-sidebar>select,.budget-filter{height:33px}.filters{flex-wrap:nowrap}.search{flex:1;min-width:0}.filters select{height:38px;min-width:115px;flex:0}.text-button{font-size:9px}.grid{grid-template-columns:1fr;gap:10px}.project-card{padding:17px}.card-meta{flex-wrap:wrap;gap:7px}.description{-webkit-line-clamp:3}.detail-dialog{padding:25px 19px}.detail-dialog h2{font-size:23px}.detail-action{align-items:stretch;flex-direction:column}.accept-button{width:100%}.attachment-image{width:calc(50% - 5px)}.image-dialog{padding:15px}footer{gap:10px;flex-wrap:wrap}.dialog{padding:23px 18px}}
+		.market-layout{grid-template-columns:minmax(0,1fr)}
+		.nav{height:76px;padding:0 max(28px,calc((100vw - 1280px)/2))}
+		.nav .main-nav{gap:clamp(16px,2.1vw,32px)}
+		.nav .publish-nav{min-height:44px;padding:0 21px;font-size:12px}
+		.nav .user-button{min-height:42px;padding:0 15px;font-size:11px}
+		@media(max-width:820px){.nav{padding:0 18px}.nav .main-nav{gap:12px}.nav .publish-nav{padding:0 14px}}
+		@media(max-width:720px){.nav{height:68px;padding:0 15px}.nav .main-nav{gap:9px}.nav .nav-link{display:none}.nav .publish-nav{min-height:40px;padding:10px 13px;font-size:10px}.nav .user-button{min-height:38px;padding:0 10px;font-size:9px}}
 	</style>
 	<style is:global>
 		#project-list.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;border:0}

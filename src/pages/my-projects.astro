@@ -339,7 +339,7 @@ import Layout from '../layouts/Layout.astro';
 		.mode-notice a{color:#16850e;font-weight:700;text-decoration:none}
 		.mode-notice[hidden]{display:none}
 		.edit-overlay[hidden]{display:none}
-		.edit-overlay{position:fixed;z-index:40;inset:0;display:grid;place-items:center;padding:18px}
+		.edit-overlay{position:fixed;z-index:40;inset:clamp(18px,6vh,48px) clamp(18px,5vw,60px);display:grid;place-items:center;overflow:hidden;border-radius:14px;padding:18px}
 		.edit-backdrop{position:absolute;inset:0;background:#12251ad9;backdrop-filter:blur(3px)}
 		.edit-dialog{position:relative;width:min(100%,650px);max-height:92vh;overflow:auto;border-radius:16px;background:#fff;padding:30px;box-shadow:0 25px 70px #07170e44}
 		.edit-close{position:absolute;top:12px;right:14px;border:0;background:transparent;color:#748078;font-size:28px;cursor:pointer}
@@ -359,7 +359,7 @@ import Layout from '../layouts/Layout.astro';
 		#edit-message.edit-error{color:#b42318}
 		.edit-open{overflow:hidden}
 		.confirm-overlay[hidden]{display:none}
-		.confirm-overlay{position:fixed;z-index:60;inset:0;display:grid;place-items:center;padding:18px}
+		.confirm-overlay{position:fixed;z-index:60;inset:clamp(18px,6vh,48px) clamp(18px,5vw,60px);display:grid;place-items:center;overflow:hidden;border-radius:14px;padding:18px}
 		.confirm-backdrop{position:absolute;inset:0;width:100%;height:100%;border:0;background:#12251ad9;backdrop-filter:blur(3px);cursor:default}
 		.confirm-dialog{position:relative;width:min(100%,420px);border:1px solid #e5ebe5;border-radius:16px;background:#fff;padding:27px;box-shadow:0 25px 70px #07170e44}
 		.confirm-icon{display:grid;width:38px;height:38px;place-items:center;border-radius:50%;background:#fff2e9;color:#bd5c20;font-size:19px;font-weight:700}
@@ -373,7 +373,7 @@ import Layout from '../layouts/Layout.astro';
 		.confirm-accept.danger:hover{background:#951d14}
 		.confirm-accept:disabled{opacity:.6;cursor:wait}
 		.confirm-open{overflow:hidden}
-		@media(max-width:560px){#project-list .progress{padding:15px 10px 11px}#project-list .progress-step small{font-size:8px}}
-		@media(max-width:560px){#project-list .project{padding:18px 16px}#project-list .payment{align-items:stretch;flex-direction:column}#project-list .pay-button{width:100%}.edit-dialog{padding:25px 18px}.edit-actions>*{flex:1}#project-list .chat-message{max-width:94%}#project-list .chat-form{grid-template-columns:1fr}#project-list .chat-form button{justify-self:end}}
+		@media(max-width:560px){#project-list .progress{padding:15px 10px 11px}#project-list .progress-step small{font-size:8px}.confirm-overlay{inset:14px;border-radius:12px;padding:12px}}
+		@media(max-width:560px){#project-list .project{padding:18px 16px}#project-list .payment{align-items:stretch;flex-direction:column}#project-list .pay-button{width:100%}.edit-overlay{inset:14px;border-radius:12px;padding:12px}.edit-dialog{padding:25px 18px}.edit-actions>*{flex:1}#project-list .chat-message{max-width:94%}#project-list .chat-form{grid-template-columns:1fr}#project-list .chat-form button{justify-self:end}}
 	</style>
 </Layout>

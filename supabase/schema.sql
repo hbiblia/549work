@@ -368,7 +368,12 @@ create policy "Anyone can view attachments for open projects"
       select 1 from public.projects p where p.id = project_id
       and (p.owner_id = auth.uid() or p.assigned_professional_id = auth.uid())
     )
-    or exists (select 1 from public.marketplace_profiles mp where mp.user_id = auth.uid() and mp.role = 'admin')
+  );
+drop policy if exists "Admins can read project attachments" on public.project_attachments;
+create policy "Admins can read project attachments"
+  on public.project_attachments for select to authenticated
+  using (
+    exists (select 1 from public.marketplace_profiles mp where mp.user_id = auth.uid() and mp.role = 'admin')
   );
 drop policy if exists "Project owners can register attachments" on public.project_attachments;
 create policy "Project owners can register attachments"

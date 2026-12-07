@@ -80,6 +80,7 @@ import Layout from '../layouts/Layout.astro';
 			return `<article class="chat-message ${mine?'mine':''}" data-message-id="${safe(message.id??'')}"><div class="chat-message-meta"><strong>${mine?'Tú':safe(sender)}</strong><time>${safe(formatMessageTime(message.created_at))}</time></div><p>${safe(message.body)}</p></article>`;
 		};
 		async function load(){
+			status.classList.remove('empty-history');
 			if(!supabase){status.textContent='Falta conectar Supabase en las variables de entorno.';return;}
 			const {data:sessionData}=await supabase.auth.getSession();
 			user=sessionData.session?.user??null;
@@ -100,15 +101,20 @@ import Layout from '../layouts/Layout.astro';
 				active:(data??[]).filter((project:any)=>!historyStatuses.includes(project.status)).length,
 				history:(data??[]).filter((project:any)=>historyStatuses.includes(project.status)).length,
 			},window.location.origin);
-			if(!data?.length){status.textContent='Todavía no tienes proyectos.';return;}
-			dataProjectCache=data;
+			dataProjectCache=data??[];
 			const historyMode=new URLSearchParams(window.location.search).get('view')==='history';
-			const projects=data.filter((project:any)=>historyMode?historyStatuses.includes(project.status):!historyStatuses.includes(project.status));
+			const projects=dataProjectCache.filter((project:any)=>historyMode?historyStatuses.includes(project.status):!historyStatuses.includes(project.status));
 			const tabs=document.querySelector<HTMLElement>('#project-tabs')!;
 			tabs.hidden=embedded;
 			document.querySelector<HTMLElement>('#active-tab')!.classList.toggle('selected',!historyMode);
 			document.querySelector<HTMLElement>('#history-tab')!.classList.toggle('selected',historyMode);
-			if(!projects.length){status.textContent=historyMode?'Todavía no tienes proyectos en el historial.':'No tienes proyectos activos.';list.innerHTML='';return;}
+			if(!projects.length){
+				status.textContent=historyMode?'Todavía no tienes proyectos en el historial.':'No tienes proyectos activos.';
+				status.hidden=false;
+				status.classList.toggle('empty-history',historyMode);
+				list.innerHTML='';
+				return;
+			}
 			status.textContent=embedded?'':`${historyMode?'En tu historial':'Proyectos activos'}: ${projects.length}.`;
 			status.hidden=embedded;
 			list.innerHTML=projects.map((project:any)=>{
@@ -258,6 +264,7 @@ import Layout from '../layouts/Layout.astro';
 		.page.embedded{max-width:none;margin:0;padding:0;font-family:'DM Sans',Arial,sans-serif}
 		.page.embedded>header,.page.embedded>.heading{display:none!important}
 		.page.embedded>.notice{margin:0 0 14px;color:#708076;font-size:12px}
+		.page.embedded>.notice.empty-history{display:grid;min-height:300px;place-items:center;margin:0;border:1px dashed #dce8dc;border-radius:14px;background:linear-gradient(145deg,#fbfdfb,#f5faf3);padding:35px;text-align:center;color:#526157;font-size:20px;font-weight:600;line-height:1.5}
 		.page.embedded .project-tabs{margin:0 0 14px}
 		.page.embedded #project-tabs{display:none!important}
 		.page.embedded #project-list.list{margin-top:0}

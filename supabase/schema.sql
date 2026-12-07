@@ -77,6 +77,77 @@ create table if not exists public.project_payments (
   created_at timestamptz not null default now(),
   paid_at timestamptz
 );
+create table if not exists public.project_attachments (
+  id uuid primary key default gen_random_uuid(),
+  project_id uuid not null references public.projects(id) on delete cascade,
+  storage_path text not null unique,
+  file_name text not null check (char_length(file_name) between 1 and 255),
+  content_type text not null,
+  file_size bigint not null check (file_size > 0 and file_size <= 10485760),
+  created_at timestamptz not null default now()
+);
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'project-attachments',
+  'project-attachments',
+  true,
+  10485760,
+  array[
+    'application/pdf',
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+    'text/plain',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.ms-excel',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/vnd.ms-powerpoint',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+  ]
+)
+on conflict (id) do update set
+  public = excluded.public,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+alter table public.project_attachments enable row level security;
+revoke all on public.project_attachments from anon, authenticated;
+grant select, insert on public.project_attachments to authenticated;
+grant select on public.project_attachments to anon;
+
+drop policy if exists "Anyone can view attachments for open projects" on public.project_attachments;
+create policy "Anyone can view attachments for open projects"
+  on public.project_attachments for select to anon, authenticated
+  using (
+    exists (select 1 from public.projects p where p.id = project_id and p.status = 'open')
+    or exists (
+      select 1 from public.projects p where p.id = project_id
+      and (p.owner_id = auth.uid() or p.assigned_professional_id = auth.uid())
+    )
+    or exists (select 1 from public.marketplace_profiles mp where mp.user_id = auth.uid() and mp.role = 'admin')
+  );
+drop policy if exists "Project owners can register attachments" on public.project_attachments;
+create policy "Project owners can register attachments"
+  on public.project_attachments for insert to authenticated
+  with check (
+    exists (select 1 from public.projects p where p.id = project_id and p.owner_id = auth.uid())
+    and split_part(storage_path, '/', 1) = auth.uid()::text
+  );
+
+drop policy if exists "Authenticated users can upload own project attachments" on storage.objects;
+create policy "Authenticated users can upload own project attachments"
+  on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'project-attachments'
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+drop policy if exists "Anyone can read project attachments" on storage.objects;
+create policy "Anyone can read project attachments"
+  on storage.objects for select to anon, authenticated
+  using (bucket_id = 'project-attachments');
+
 create unique index if not exists one_active_paypal_order_per_project
   on public.project_payments (project_id)
   where status in ('created', 'approved');

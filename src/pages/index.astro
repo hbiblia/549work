@@ -49,7 +49,7 @@ import Layout from '../layouts/Layout.astro';
 		const url = import.meta.env.PUBLIC_SUPABASE_URL;
 		const key = import.meta.env.PUBLIC_SUPABASE_ANON_KEY;
 		const supabase = url && key ? createClient(url, key) : null;
-		type Project = { id:string; title:string; category:string; description:string; budget:number; currency:string; created_at:string };
+		type Project = { id:string; title:string; category:string; description:string; budget:number; currency:string; created_at:string; project_attachments?:{storage_path:string;file_name:string}[] };
 		const $ = <T extends Element>(selector:string) => document.querySelector<T>(selector)!;
 		const list = $('#project-list');
 		const empty = $('#empty');
@@ -83,7 +83,13 @@ import Layout from '../layouts/Layout.astro';
 				.filter(p => (!category || p.category === category) && p.budget >= minBudget && p.budget <= maxBudget && (!term || `${p.title} ${p.description} ${p.category}`.toLowerCase().includes(term)))
 				.sort((a,b) => order === 'budget' ? b.budget-a.budget : order === 'budget-low' ? a.budget-b.budget : new Date(b.created_at).getTime()-new Date(a.created_at).getTime());
 			count.textContent = `${projects.length} ${projects.length === 1 ? 'proyecto' : 'proyectos'}`;
-			list.innerHTML = projects.map(p => `<article class="project-card"><div class="job-main"><div class="job-content"><div class="card-meta"><span class="tag">${safe(p.category)}</span><time>${safe(published(p.created_at))}</time></div><h3>${safe(p.title)}</h3><p class="description">${safe(p.description)}</p><div class="job-tags"><span>${safe(p.category)}</span><span>Presupuesto fijo</span><span>Publicado públicamente</span></div><div class="card-footer"><span class="client"><i>✓</i> Cliente registrado</span></div></div><div class="job-budget"><small>Presupuesto ofrecido</small><strong>${safe(money(p.budget,p.currency))}</strong><span>Precio fijo</span><button class="interest-button" type="button" data-interest="${safe(p.id)}">Enviar propuesta ↗</button></div></div></article>`).join('');
+			list.innerHTML = projects.map(p => {
+				const files=(p.project_attachments??[]).map(file=>{
+					const {data}=supabase!.storage.from('project-attachments').getPublicUrl(file.storage_path);
+					return `<a href="${safe(data.publicUrl)}" target="_blank" rel="noopener noreferrer">↗ ${safe(file.file_name)}</a>`;
+				}).join('');
+				return `<article class="project-card"><div class="job-main"><div class="job-content"><div class="card-meta"><span class="tag">${safe(p.category)}</span><time>${safe(published(p.created_at))}</time></div><h3>${safe(p.title)}</h3><p class="description">${safe(p.description)}</p>${files?`<div class="attachment-links"><small>Archivos de referencia</small>${files}</div>`:''}<div class="job-tags"><span>${safe(p.category)}</span><span>Presupuesto fijo</span><span>Publicado públicamente</span></div><div class="card-footer"><span class="client"><i>✓</i> Cliente registrado</span></div></div><div class="job-budget"><small>Presupuesto ofrecido</small><strong>${safe(money(p.budget,p.currency))}</strong><span>Precio fijo</span><button class="interest-button" type="button" data-interest="${safe(p.id)}">Enviar propuesta ↗</button></div></div></article>`;
+			}).join('');
 			empty.hidden = projects.length > 0;
 			list.hidden = projects.length === 0;
 		};
@@ -93,7 +99,7 @@ import Layout from '../layouts/Layout.astro';
 				list.innerHTML = '<div class="loading">Agrega las variables de Supabase para conectar el tablón.</div>';
 				return;
 			}
-			const { data, error } = await supabase.from('projects').select('id,title,category,description,budget,currency,created_at').eq('status','open').order('created_at',{ascending:false}).limit(100);
+			const { data, error } = await supabase.from('projects').select('id,title,category,description,budget,currency,created_at,project_attachments(storage_path,file_name)').eq('status','open').order('created_at',{ascending:false}).limit(100);
 			if (error) { count.textContent = 'No disponible'; list.innerHTML = `<div class="loading">${safe(error.message)}</div>`; return; }
 			allProjects = (data ?? []) as Project[];
 			renderProjects();
@@ -209,6 +215,7 @@ import Layout from '../layouts/Layout.astro';
 		.nav{height:84px}.brand{font-size:19px;gap:12px}.brand-logo{display:block;width:58px;height:58px;object-fit:contain}.brand-logo.small{width:34px;height:34px}.points-pill{font-size:9px;font-weight:700;color:#217d18;background:#eff8ed;border:1px solid #d9ecd5;padding:8px 10px;border-radius:99px;white-space:nowrap}.points-pill[hidden]{display:none}
 		.points-info{display:grid;gap:5px;background:#f1f8ef;border:1px solid #dbeed7;border-radius:8px;padding:11px 12px;margin:8px 0 15px}.points-info strong{font-size:11px;color:#237f1a}.points-info small{font-size:9px;line-height:1.5;color:#647468}
 		.interest-button{margin-top:6px;border:1px solid #a9d99f;border-radius:999px;background:#f4fbf2;color:#19850f;padding:9px 12px;font-size:9px;font-weight:700;white-space:nowrap;cursor:pointer}.interest-button:hover{background:#eaf7e7}
+		.attachment-links{display:flex;flex-wrap:wrap;gap:6px;margin-top:11px}.attachment-links small{width:100%;font-size:8px;color:#7d8980}.attachment-links a{display:inline-block;max-width:100%;overflow-wrap:anywhere;border:1px solid #e1e9e2;border-radius:6px;padding:6px 8px;color:#19850f;font-size:9px;text-decoration:none}.attachment-links a:hover{background:#f3faf1}
 		.payment-banner{margin:18px 0 0;padding:12px 15px;border:1px solid #d9ecd5;border-radius:8px;background:#f2faf0;color:#237f1a;font-size:11px}.payment-banner[hidden]{display:none}.payment-banner.error{border-color:#f2cccc;background:#fff7f7;color:#a12e2e}
 		:global(body.modal-open){overflow:hidden}
 		@media(max-width:720px){.nav{padding:0 15px}nav{gap:10px}.nav-link{display:none}.nav .primary{padding:10px 13px}.hero{grid-template-columns:1fr auto;padding:27px 3px 21px;gap:10px}.hero h1{font-size:26px;letter-spacing:-1px}.hero-copy>p{max-width:430px}.hero-publish{font-size:9px;padding:10px 12px;gap:7px}.hero-visual{display:none}.projects{padding:26px 0 45px}.section-top h2{font-size:21px}.market-layout{grid-template-columns:1fr;gap:13px}.filters-sidebar{display:grid;grid-template-columns:1fr 1fr;gap:0 10px;padding:12px}.filter-title,.filter-divider,.filter-caption{grid-column:1/-1}.filter-title{margin-bottom:4px}.filter-divider{margin:8px 0}.filter-label{margin:7px 0 4px}.filters-sidebar>select,.budget-filter{height:33px}.filters{flex-wrap:nowrap}.search{flex:1;min-width:0}.filters select{height:38px;min-width:115px;flex:0}.text-button{font-size:9px}.grid{grid-template-columns:1fr}.job-main{grid-template-columns:minmax(0,1fr) 115px;gap:9px}.project-card{padding:14px 36px 13px 4px}.job-budget{padding-top:29px}.job-budget strong{font-size:13px}.card-meta{flex-wrap:wrap;gap:5px}.description{-webkit-line-clamp:4}footer{gap:10px;flex-wrap:wrap}.dialog{padding:23px 18px}}

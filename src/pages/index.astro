@@ -20,10 +20,8 @@ import SiteHeader from '../components/SiteHeader.astro';
 		</main>
 	</div>
 	<script>
-		import { createClient, type User } from '@supabase/supabase-js';
-		const url = import.meta.env.PUBLIC_SUPABASE_URL;
-		const key = import.meta.env.PUBLIC_SUPABASE_ANON_KEY;
-		const supabase = url && key ? createClient(url, key) : null;
+		import { supabase } from '../lib/supabase';
+		import type { User } from '@supabase/supabase-js';
 		type Project = { id:string; owner_id:string; title:string; category:string; description:string; budget:number; currency:string; status:string; created_at:string; project_attachments?:{storage_path:string;file_name:string;content_type:string}[]; owner_profile?:{display_name?:string|null;country?:string|null;city?:string|null;payment_verified?:boolean;completed_projects?:number}|null };
 		const $ = <T extends Element>(selector:string) => document.querySelector<T>(selector)!;
 		const list = $('#project-list');
@@ -107,7 +105,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 		$('#account').addEventListener('click',async()=>{if(supabase) await supabase.auth.signOut();setUser(null);});
 		if(supabase){
 			const {data}=await supabase.auth.getSession();setUser(data.session?.user ?? null);
-			supabase.auth.onAuthStateChange((_event,session)=>setUser(session?.user ?? null));
+			supabase.auth.onAuthStateChange((_event,session)=>window.setTimeout(()=>setUser(session?.user ?? null),0));
 			const returnParams = new URLSearchParams(window.location.search);
 			if(returnParams.get('payment')==='cancelled'){
 				paymentBanner.hidden=false;

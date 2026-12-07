@@ -17,6 +17,8 @@ const { home = false } = Astro.props;
 		<a class="personal-projects-link" href="/proyectos">Proyectos personales<span class="crown" aria-hidden="true">♛</span></a>
 		<a id={home ? 'my-account-link' : undefined} href="/account">Mi cuenta</a>
 		<span class="points-pill" id={home ? 'points-badge' : undefined} hidden></span>
+		<a class="publish-link" href="/publish"><span>Publicar un pedido</span><b>＋</b></a>
+		<button type="button" class="signout" id={home ? 'account' : undefined} hidden>Salir</button>
 		<div class="notification-wrap" id="notification-wrap" hidden>
 			<button class="notification-button" id="notification-button" type="button" aria-label="Notificaciones" aria-expanded="false">
 				<span aria-hidden="true">♧</span><i id="notification-count" hidden></i>
@@ -26,18 +28,13 @@ const { home = false } = Astro.props;
 				<div id="notification-list" class="notification-list"><p class="notification-empty">Cargando notificaciones…</p></div>
 			</section>
 		</div>
-		<a class="publish-link" href="/publish"><span>Publicar un pedido</span><b>＋</b></a>
-		<button type="button" class="signout" id={home ? 'account' : undefined} hidden>Salir</button>
 	</nav>
 	<div class="site-toast" id="site-toast" role="status" aria-live="polite" hidden></div>
 </header>
 
 <script>
-	import { createClient, type User } from '@supabase/supabase-js';
-
-	const url = import.meta.env.PUBLIC_SUPABASE_URL;
-	const key = import.meta.env.PUBLIC_SUPABASE_ANON_KEY;
-	const supabase = url && key ? createClient(url, key) : null;
+	import { supabase } from '../lib/supabase';
+	import type { User } from '@supabase/supabase-js';
 	const wrap = document.querySelector<HTMLElement>('#notification-wrap');
 	const button = document.querySelector<HTMLButtonElement>('#notification-button');
 	const panel = document.querySelector<HTMLElement>('#notification-panel');
@@ -139,7 +136,7 @@ const { home = false } = Astro.props;
 		supabase.auth.onAuthStateChange((_event, session) => {
 			user = session?.user ?? null;
 			wrap.hidden = !user;
-			if (user) void renderNotifications();
+			if (user) window.setTimeout(() => void renderNotifications(), 0);
 			else if (notificationChannel) {
 				void supabase.removeChannel(notificationChannel);
 				notificationChannel = null;

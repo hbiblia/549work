@@ -74,10 +74,8 @@ import SiteHeader from '../components/SiteHeader.astro';
 		</main>
 	</div>
 	<script>
-		import { createClient, type User } from '@supabase/supabase-js';
-		const url=import.meta.env.PUBLIC_SUPABASE_URL;
-		const key=import.meta.env.PUBLIC_SUPABASE_ANON_KEY;
-		const supabase=url&&key?createClient(url,key):null;
+		import { supabase } from '../lib/supabase';
+		import type { User } from '@supabase/supabase-js';
 		const $=<T extends Element>(selector:string)=>document.querySelector<T>(selector)!;
 		const authPanel=$('#auth-panel');
 		const freelancerPanel=$('#freelancer-panel');
@@ -193,9 +191,9 @@ import SiteHeader from '../components/SiteHeader.astro';
 			const {data}=await supabase.auth.getSession();
 			user=data.session?.user??null;
 			await updateAccountMode();
-			supabase.auth.onAuthStateChange((_event,session)=>{
+			supabase.auth.onAuthStateChange((_event,session)=>window.setTimeout(()=>{
 				user=session?.user??null;void updateAccountMode();
-			});
+			},0));
 			if(user&&sessionStorage.getItem('549work-open-publish'))sessionStorage.removeItem('549work-open-publish');
 		}else{
 			authPanel.hidden=false;form.hidden=true;

@@ -68,10 +68,8 @@ import SiteHeader from '../components/SiteHeader.astro';
 		</div>
 	</main>
 	<script>
-		import { createClient, type User } from '@supabase/supabase-js';
-		const url=import.meta.env.PUBLIC_SUPABASE_URL;
-		const key=import.meta.env.PUBLIC_SUPABASE_ANON_KEY;
-		const supabase=url&&key?createClient(url,key):null;
+		import { supabase } from '../lib/supabase';
+		import type { User } from '@supabase/supabase-js';
 		const $=<T extends Element>(selector:string)=>document.querySelector<T>(selector)!;
 		const loading=$('#loading');
 		const loginPanel=$('#login-panel');
@@ -142,10 +140,12 @@ import SiteHeader from '../components/SiteHeader.astro';
 			renderProjects(activeView==='history');
 		};
 		const freelanceEligible=(email:string|undefined)=>email?.trim().toLowerCase()==='hbiblia@gmail.com';
-		const showMode=async()=>{
+		const showMode=async(sessionUser?:User|null)=>{
 			if(!supabase){loading.textContent='No se pudo conectar con el servicio.';return;}
-			const {data:sessionData}=await supabase.auth.getSession();
-			user=sessionData.session?.user??null;
+			if(sessionUser===undefined){
+				const {data:sessionData}=await supabase.auth.getSession();
+				user=sessionData.session?.user??null;
+			}else user=sessionUser;
 			loading.hidden=true;
 			loginPanel.hidden=!!user;
 			$('#account-sidebar').hidden=!user;
@@ -236,7 +236,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 			message.className='save-message success';
 		});
 		await showMode();
-		if(supabase)supabase.auth.onAuthStateChange(()=>void showMode());
+		if(supabase)supabase.auth.onAuthStateChange((_event,session)=>window.setTimeout(()=>void showMode(session?.user??null),0));
 	</script>
 	<style>
 		@import url('https://fonts.googleapis.com/css2?family=Skranji:wght@400;700&display=swap');

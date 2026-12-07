@@ -47,10 +47,8 @@ import SiteHeader from '../components/SiteHeader.astro';
 		</section>
 	</div>
 	<script>
-		import { createClient, type User } from '@supabase/supabase-js';
-		const url=import.meta.env.PUBLIC_SUPABASE_URL;
-		const key=import.meta.env.PUBLIC_SUPABASE_ANON_KEY;
-		const supabase=url&&key?createClient(url,key):null;
+		import { supabase } from '../lib/supabase';
+		import type { User } from '@supabase/supabase-js';
 		const status=document.querySelector<HTMLElement>('#status')!;
 		const list=document.querySelector<HTMLElement>('#project-list')!;
 		const signIn=document.querySelector<HTMLButtonElement>('#sign-in')!;

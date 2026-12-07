@@ -10,10 +10,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 		<div id="proposals" class="proposals"></div>
 	</main>
 	<script>
-		import { createClient } from '@supabase/supabase-js';
-		const url=import.meta.env.PUBLIC_SUPABASE_URL;
-		const key=import.meta.env.PUBLIC_SUPABASE_ANON_KEY;
-		const supabase=url&&key?createClient(url,key):null;
+		import { supabase } from '../lib/supabase';
 		const status=document.querySelector<HTMLElement>('#status')!;
 		const list=document.querySelector<HTMLElement>('#proposals')!;
 		const safe=(value:unknown)=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]!));

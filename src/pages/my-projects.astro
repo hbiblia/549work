@@ -50,6 +50,7 @@ import Layout from '../layouts/Layout.astro';
 			document.querySelector<HTMLElement>('.page .heading')!.hidden=true;
 			document.querySelector<HTMLElement>('#mode-notice')!.hidden=true;
 			document.querySelector<HTMLButtonElement>('#sign-in')!.hidden=true;
+			document.querySelector<HTMLElement>('#project-tabs')!.hidden=true;
 			(document.querySelector<HTMLAnchorElement>('#active-tab')!).href='/my-projects?embed=1';
 			(document.querySelector<HTMLAnchorElement>('#history-tab')!).href='/my-projects?view=history&embed=1';
 			const reportHeight=()=>window.parent.postMessage({type:'my-projects-resize',height:document.documentElement.scrollHeight},window.location.origin);
@@ -81,17 +82,23 @@ import Layout from '../layouts/Layout.astro';
 			messageChannels=[];
 			const {data,error}=await supabase.from('projects').select('id,owner_id,assigned_professional_id,title,category,description,budget,currency,status,initial_payment_percent,initial_payment_amount,payment_status,created_at,project_notifications(title,message,created_at),project_messages(id,sender_id,body,created_at)').or(`owner_id.eq.${user.id},assigned_professional_id.eq.${user.id}`).order('created_at',{ascending:false});
 			if(error){status.textContent=error.message;return;}
+			const historyStatuses=['completed','cancelled','closed'];
+			if(embedded)window.parent.postMessage({
+				type:'my-projects-counts',
+				active:(data??[]).filter((project:any)=>!historyStatuses.includes(project.status)).length,
+				history:(data??[]).filter((project:any)=>historyStatuses.includes(project.status)).length,
+			},window.location.origin);
 			if(!data?.length){status.textContent='Todavía no tienes proyectos.';return;}
 			dataProjectCache=data;
 			const historyMode=new URLSearchParams(window.location.search).get('view')==='history';
-			const historyStatuses=['completed','cancelled','closed'];
 			const projects=data.filter((project:any)=>historyMode?historyStatuses.includes(project.status):!historyStatuses.includes(project.status));
 			const tabs=document.querySelector<HTMLElement>('#project-tabs')!;
-			tabs.hidden=false;
+			tabs.hidden=embedded;
 			document.querySelector<HTMLElement>('#active-tab')!.classList.toggle('selected',!historyMode);
 			document.querySelector<HTMLElement>('#history-tab')!.classList.toggle('selected',historyMode);
 			if(!projects.length){status.textContent=historyMode?'Todavía no tienes proyectos en el historial.':'No tienes proyectos activos.';list.innerHTML='';return;}
-			status.textContent=`${historyMode?'En tu historial':'Proyectos activos'}: ${projects.length}.`;
+			status.textContent=embedded?'':`${historyMode?'En tu historial':'Proyectos activos'}: ${projects.length}.`;
+			status.hidden=embedded;
 			list.innerHTML=projects.map((project:any)=>{
 				const awaiting=project.status==='awaiting_payment'&&project.payment_status==='pending';
 				const stages=['Publicado','Aceptado','En trabajo','Completado'];
@@ -206,6 +213,7 @@ import Layout from '../layouts/Layout.astro';
 		.page.embedded>header,.page.embedded>.heading{display:none!important}
 		.page.embedded>.notice{margin:0 0 14px;color:#708076;font-size:12px}
 		.page.embedded .project-tabs{margin:0 0 14px}
+		.page.embedded #project-tabs{display:none!important}
 		.page.embedded #project-list.list{margin-top:0}
 		.page.embedded .project{box-shadow:none}
 		@media(max-width:560px){.page{padding:18px 14px}.payment{align-items:stretch;flex-direction:column}.pay-button{width:100%}.heading h1{font-size:29px}.page.embedded{padding:0}}

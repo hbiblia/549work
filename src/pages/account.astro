@@ -17,8 +17,8 @@ import Layout from '../layouts/Layout.astro';
 				<nav class="side-navigation" aria-label="Secciones de Mi cuenta">
 					<button type="button" class="side-item selected" data-view="profile"><span>♙</span>Perfil</button>
 					<button type="button" class="side-item" data-view="settings"><span>⚙</span>Configuración</button>
-					<button type="button" class="side-item" data-view="projects"><span>▤</span>Mis proyectos</button>
-					<button type="button" class="side-item" data-view="history"><span>◷</span>Historial</button>
+					<button type="button" class="side-item" data-view="projects"><span>▤</span><span class="side-label">Mis proyectos</span><b class="side-count" id="active-project-count" hidden></b></button>
+					<button type="button" class="side-item" data-view="history"><span>◷</span><span class="side-label">Historial</span><b class="side-count" id="history-project-count" hidden></b></button>
 				</nav>
 			</aside>
 			<section class="account-card">
@@ -150,6 +150,14 @@ import Layout from '../layouts/Layout.astro';
 			if(event.data?.type==='my-projects-resize'&&Number.isFinite(event.data.height)){
 				projectsFrame.style.height=`${Math.max(460,Math.min(3000,Number(event.data.height)))}px`;
 			}
+			if(event.data?.type==='my-projects-counts'){
+				const active=$('#active-project-count');
+				const history=$('#history-project-count');
+				active.textContent=String(Number(event.data.active)||0);
+				history.textContent=String(Number(event.data.history)||0);
+				active.hidden=false;
+				history.hidden=false;
+			}
 		});
 		$('#login').addEventListener('click',async()=>{
 			if(!supabase)return;
@@ -198,6 +206,9 @@ import Layout from '../layouts/Layout.astro';
 		.side-navigation{position:sticky;top:18px;display:grid;gap:6px;border:1px solid var(--line);border-radius:14px;background:#fff;padding:10px;box-shadow:0 5px 18px #173b2908}
 		.side-item{display:flex;align-items:center;gap:11px;border:0;border-radius:9px;background:transparent;padding:13px 12px;color:#5f6e63;font-size:12px;font-weight:600;text-align:left;cursor:pointer}
 		.side-item>span{display:grid;width:25px;height:25px;place-items:center;border-radius:7px;background:#f1f5f1;color:#758378;font-size:15px}
+		.side-item>.side-label{display:block;width:auto;height:auto;flex:1;background:none;color:inherit;font:inherit}
+		.side-count{min-width:22px;border-radius:99px;background:#eef3ee;padding:4px 7px;color:#68766c;font-size:10px;text-align:center}
+		.side-item.selected .side-count{background:#dff1db;color:#21851a}
 		.side-item:hover{background:#f7faf6;color:#277d20}.side-item.selected{background:#eff8ed;color:#21851a}.side-item.selected>span{background:#dff1db;color:#21851a}
 		.account-card{min-height:270px;border:1px solid var(--line);border-radius:15px;background:white;padding:28px;box-shadow:0 6px 22px #173b2908}.account-card:has(#projects-frame:not([hidden])){min-height:0;border:0;border-radius:0;background:transparent;padding:0;box-shadow:none}.loading{color:var(--muted);font-size:13px}
 		.section-heading{margin-bottom:22px}.section-heading h2{margin:8px 0;color:#193728;font-size:23px}.section-heading p{margin:0;color:var(--muted);font-size:12px;line-height:1.6}

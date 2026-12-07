@@ -46,7 +46,7 @@ import Layout from '../layouts/Layout.astro';
 			user=sessionData.session?.user??null;
 			if(!user){status.textContent='Inicia sesión con Google para consultar tus proyectos.';signIn.hidden=false;return;}
 			signIn.hidden=true;
-			const {data,error}=await supabase.from('projects').select('id,title,category,budget,currency,status,initial_payment_percent,initial_payment_amount,payment_status,created_at,project_notifications(title,message,created_at)').eq('owner_id',user.id).order('created_at',{ascending:false});
+			const {data,error}=await supabase.from('projects').select('id,title,category,description,budget,currency,status,initial_payment_percent,initial_payment_amount,payment_status,created_at,project_notifications(title,message,created_at)').eq('owner_id',user.id).order('created_at',{ascending:false});
 			if(error){status.textContent=error.message;return;}
 			if(!data?.length){status.textContent='Todavía no publicaste proyectos.';return;}
 			dataProjectCache=data;

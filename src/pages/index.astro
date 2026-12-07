@@ -36,7 +36,7 @@ import Layout from '../layouts/Layout.astro';
 		const url = import.meta.env.PUBLIC_SUPABASE_URL;
 		const key = import.meta.env.PUBLIC_SUPABASE_ANON_KEY;
 		const supabase = url && key ? createClient(url, key) : null;
-		type Project = { id:string; title:string; category:string; description:string; budget:number; currency:string; created_at:string; project_attachments?:{storage_path:string;file_name:string;content_type:string}[] };
+		type Project = { id:string; title:string; category:string; description:string; budget:number; currency:string; status:string; created_at:string; project_attachments?:{storage_path:string;file_name:string;content_type:string}[] };
 		const $ = <T extends Element>(selector:string) => document.querySelector<T>(selector)!;
 		const list = $('#project-list');
 		const empty = $('#empty');
@@ -69,7 +69,8 @@ import Layout from '../layouts/Layout.astro';
 				const attachmentCount=p.project_attachments?.length??0;
 				const summary=p.description.replace(/\s+/g,' ').trim();
 				const excerpt=summary.length>190?`${summary.slice(0,187).trimEnd()}…`:summary;
-				return `<article class="project-card"><div class="card-meta"><span class="tag">${safe(p.category)}</span><time>${safe(published(p.created_at))}</time></div><h3>${safe(p.title)}</h3><p class="description">${safe(excerpt)}</p><div class="card-bottom"><span class="card-attachments">${attachmentCount?`▧ ${attachmentCount} archivo${attachmentCount===1?'':'s'} de referencia`:'Proyecto disponible'}</span><strong>${safe(money(p.budget,p.currency))}</strong></div><a class="details-link" href="/project?id=${encodeURIComponent(p.id)}">Ver proyecto <span>→</span></a></article>`;
+				const projectState=p.status==='open'?'Disponible':p.status==='awaiting_payment'?'Esperando pago':p.status==='in_progress'?'En trabajo':p.status==='completed'?'Completado':'Cerrado';
+				return `<article class="project-card"><div class="card-meta"><span class="tag">${safe(p.category)}</span><span class="project-state ${p.status==='open'?'available':''}">${safe(projectState)}</span><time>${safe(published(p.created_at))}</time></div><h3>${safe(p.title)}</h3><p class="description">${safe(excerpt)}</p><div class="card-bottom"><span class="card-attachments">${attachmentCount?`▧ ${attachmentCount} archivo${attachmentCount===1?'':'s'} de referencia`:'Proyecto disponible'}</span><strong>${safe(money(p.budget,p.currency))}</strong></div><a class="details-link" href="/project?id=${encodeURIComponent(p.id)}">Ver proyecto <span>→</span></a></article>`;
 			}).join('');
 			empty.hidden = projects.length > 0;
 			list.hidden = projects.length === 0;
@@ -80,7 +81,7 @@ import Layout from '../layouts/Layout.astro';
 				list.innerHTML = '<div class="loading">Agrega las variables de Supabase para conectar el tablón.</div>';
 				return;
 			}
-			const { data, error } = await supabase.from('projects').select('id,title,category,description,budget,currency,created_at,project_attachments(storage_path,file_name,content_type)').eq('status','open').order('created_at',{ascending:false}).limit(100);
+			const { data, error } = await supabase.from('projects').select('id,title,category,description,budget,currency,status,created_at,project_attachments(storage_path,file_name,content_type)').eq('status','open').order('created_at',{ascending:false}).limit(100);
 			if (error) { count.textContent = 'No disponible'; list.innerHTML = `<div class="loading">${safe(error.message)}</div>`; return; }
 			allProjects = (data ?? []) as Project[];
 			renderProjects();
@@ -170,6 +171,8 @@ import Layout from '../layouts/Layout.astro';
 		#project-list .card-meta{display:flex;align-items:center;justify-content:flex-start;gap:10px}
 		#project-list .tag{display:inline-block;border-radius:99px;background:#eff8ed;padding:6px 10px;color:#21851a;font-size:10px;font-weight:600}
 		#project-list .card-meta time{font-size:10px;color:#8a968d}
+		#project-list .project-state{display:inline-flex;align-items:center;border-radius:99px;background:#f3f5f3;padding:6px 10px;color:#68766c;font-size:10px;font-weight:600}
+		#project-list .project-state.available{background:#eff8ed;color:#21851a}
 		#project-list .project-card h3{margin:14px 0 8px;color:#203128;font-size:17px;line-height:1.4;letter-spacing:-.25px}
 		#project-list .description{display:-webkit-box;min-height:0;margin:0;overflow:hidden;color:#6b796f;font-size:12px;line-height:1.7;white-space:normal;overflow-wrap:anywhere;-webkit-box-orient:vertical;-webkit-line-clamp:3}
 		#project-list .card-bottom{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:17px;padding-top:13px;border-top:1px solid #edf1ed}

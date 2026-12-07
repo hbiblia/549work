@@ -3,9 +3,10 @@ import Layout from '../layouts/Layout.astro';
 ---
 <Layout title="Mis proyectos — 549Work">
 	<main class="page">
-		<header><a class="brand" href="/"><span class="mark">w.</span>549<span>work</span></a><a href="/">← Volver al tablón</a></header>
+		<header><a class="brand" href="/"><span class="mark">w.</span>549<span>work</span></a><a href="/account">Mi cuenta</a><a href="/">← Volver al tablón</a></header>
 		<section class="heading"><div class="eyebrow">PANEL DEL CLIENTE</div><h1>Mis proyectos</h1><p>Revisa el estado de tus pedidos y confirma el pago inicial para comenzar el trabajo.</p></section>
 		<div class="notice" id="status" aria-live="polite">Cargando tu cuenta…</div>
+		<div class="mode-notice" id="mode-notice" hidden></div>
 		<div id="project-list" class="list"></div>
 		<button class="sign-in" id="sign-in" hidden>Continuar con Google</button>
 	</main>
@@ -40,6 +41,7 @@ import Layout from '../layouts/Layout.astro';
 		const money=(amount:number,currency:string)=>{try{return new Intl.NumberFormat('es',{style:'currency',currency,maximumFractionDigits:2}).format(amount)}catch{return `${currency} ${amount}`}};
 		let user:User|null=null;
 		let dataProjectCache:any[]=[];
+		let accountType='client';
 		let messageChannels:any[]=[];
 		const formatMessageTime=(value:string)=>new Date(value).toLocaleString('es',{dateStyle:'short',timeStyle:'short'});
 		const renderMessage=(message:any,project:any)=>{
@@ -53,6 +55,11 @@ import Layout from '../layouts/Layout.astro';
 			user=sessionData.session?.user??null;
 			if(!user){status.textContent='Inicia sesión con Google para consultar tus proyectos.';signIn.hidden=false;return;}
 			signIn.hidden=true;
+			const {data:profile}=await supabase.from('marketplace_profiles').select('account_type').eq('user_id',user.id).maybeSingle();
+			accountType=profile?.account_type??'client';
+			const modeNotice=document.querySelector<HTMLElement>('#mode-notice')!;
+			modeNotice.hidden=accountType!=='freelancer';
+			if(accountType==='freelancer')modeNotice.innerHTML='Estás en modo <strong>Solo freelance</strong>. Tus pedidos publicados siguen activos, pero no puedes editarlos. <a href="/account">Cambiar a modo Cliente</a>';
 			await Promise.all(messageChannels.map(channel=>supabase.removeChannel(channel)));
 			messageChannels=[];
 			const {data,error}=await supabase.from('projects').select('id,owner_id,assigned_professional_id,title,category,description,budget,currency,status,initial_payment_percent,initial_payment_amount,payment_status,created_at,project_notifications(title,message,created_at),project_messages(id,sender_id,body,created_at)').or(`owner_id.eq.${user.id},assigned_professional_id.eq.${user.id}`).order('created_at',{ascending:false});
@@ -69,7 +76,7 @@ import Layout from '../layouts/Layout.astro';
 				const progress=`<section class="progress ${cancelled?'cancelled':''}" aria-label="Estado: ${safe(state)}"><div class="progress-track"><span style="width:${cancelled?0:stateIndex/3*100}%"></span></div><div class="progress-steps">${stages.map((stage,index)=>`<div class="progress-step ${!cancelled&&index<=stateIndex?'reached':''} ${!cancelled&&index===stateIndex?'current':''}"><i>${!cancelled&&index<stateIndex?'✓':index+1}</i><small>${stage}</small></div>`).join('')}</div>${cancelled?`<p class="cancelled-label">${safe(state)}</p>`:awaiting?'<p class="progress-note">El proyecto comenzará cuando se confirme el anticipo.</p>':''}</section>`;
 				const payment=awaiting&&project.owner_id===user?.id?`<div class="payment"><div><small>Pago inicial requerido (${safe(project.initial_payment_percent)}%)</small><strong>${safe(money(Number(project.initial_payment_amount),project.currency))}</strong><span>Se enviará al PayPal del profesional asignado.</span></div><button class="pay-button" data-pay="${safe(project.id)}">Pagar con PayPal ↗</button></div>`:'';
 				const notifications=(project.project_notifications??[]).map((notice:any)=>`<div class="project-notification"><span>✓</span><div><strong>${safe(notice.title)}</strong><p>${safe(notice.message)}</p></div></div>`).join('');
-				const editButton=project.status==='open'?`<button class="edit-project-button" data-edit="${safe(project.id)}">Editar pedido</button>`:'';
+				const editButton=project.status==='open'&&accountType==='client'?`<button class="edit-project-button" data-edit="${safe(project.id)}">Editar pedido</button>`:'';
 				const conversationAvailable=!!project.assigned_professional_id&&!cancelled;
 				const canSend=['awaiting_payment','in_progress'].includes(project.status);
 				const messageList=(project.project_messages??[]).sort((a:any,b:any)=>new Date(a.created_at).getTime()-new Date(b.created_at).getTime());
@@ -212,6 +219,10 @@ import Layout from '../layouts/Layout.astro';
 		#project-list .chat-form button:disabled{opacity:.6}
 		#project-list .chat-error{grid-column:1/-1;margin:0;color:#b42318;font-size:10px}
 		#project-list .chat-closed{margin:0;border-top:1px solid #e8eee8;padding:11px 14px;color:#7b877e;font-size:10px}
+		.page header>a:nth-child(2){margin-left:auto;margin-right:18px;color:#21851a;font-size:12px;text-decoration:none}
+		.mode-notice{margin:10px 0;border:1px solid #dcebd8;border-radius:9px;background:#f4faf2;padding:12px 14px;color:#526157;font-size:11px;line-height:1.6}
+		.mode-notice a{color:#16850e;font-weight:700;text-decoration:none}
+		.mode-notice[hidden]{display:none}
 		.edit-overlay[hidden]{display:none}
 		.edit-overlay{position:fixed;z-index:40;inset:0;display:grid;place-items:center;padding:18px}
 		.edit-backdrop{position:absolute;inset:0;background:#12251ad9;backdrop-filter:blur(3px)}

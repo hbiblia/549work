@@ -1,0 +1,117 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+<Layout title="Mi cuenta — 549Work">
+	<main class="account-page">
+		<header class="topbar">
+			<a class="brand" href="/"><img src="/brand-logo.png" alt="549 Game Studio" /><span>549<span class="green">work</span></span></a>
+			<a href="/" class="back-link">← Volver al tablón</a>
+		</header>
+		<section class="intro">
+			<div class="eyebrow">CONFIGURACIÓN DE CUENTA</div>
+			<h1>¿Cómo quieres usar 549Work?</h1>
+			<p>Puedes elegir si usar tu cuenta para publicar proyectos o solo para trabajar como freelance.</p>
+		</section>
+		<div class="account-card">
+			<div id="loading" class="loading">Comprobando tu sesión…</div>
+			<div id="login-panel" hidden>
+				<h2>Inicia sesión para cambiar tu modo</h2>
+				<p>Usa la misma cuenta con la que publicaste tus proyectos.</p>
+				<button class="primary-button" id="login">Continuar con Google</button>
+				<p id="login-error" class="error" aria-live="polite"></p>
+			</div>
+			<form id="mode-form" hidden>
+				<fieldset>
+					<legend>Tipo de cuenta</legend>
+					<label class="mode-option">
+						<input type="radio" name="account_type" value="client" />
+						<span class="mode-icon">⌂</span>
+						<span class="mode-copy"><strong>Cliente</strong><small>Puedo publicar y administrar pedidos.</small></span>
+					</label>
+					<label class="mode-option">
+						<input type="radio" name="account_type" value="freelancer" />
+						<span class="mode-icon">✳</span>
+						<span class="mode-copy"><strong>Solo freelance</strong><small>No puedo publicar ni editar pedidos; puedo trabajar en los proyectos que acepte 549Work.</small></span>
+					</label>
+				</fieldset>
+				<div class="notice" id="mode-notice"></div>
+				<button class="primary-button" type="submit">Guardar modo</button>
+				<p class="save-message" id="save-message" aria-live="polite"></p>
+			</form>
+		</div>
+	</main>
+	<script>
+		import { createClient, type User } from '@supabase/supabase-js';
+		const url=import.meta.env.PUBLIC_SUPABASE_URL;
+		const key=import.meta.env.PUBLIC_SUPABASE_ANON_KEY;
+		const supabase=url&&key?createClient(url,key):null;
+		const $=<T extends Element>(selector:string)=>document.querySelector<T>(selector)!;
+		const loading=$('#loading');
+		const loginPanel=$('#login-panel');
+		const form=$('#mode-form') as HTMLFormElement;
+		let user:User|null=null;
+		const showMode=async()=>{
+			if(!supabase){loading.textContent='No se pudo conectar con el servicio.';return;}
+			const {data:sessionData}=await supabase.auth.getSession();
+			user=sessionData.session?.user??null;
+			loading.hidden=true;
+			loginPanel.hidden=!!user;
+			form.hidden=!user;
+			if(!user)return;
+			const {data,error}=await supabase.from('marketplace_profiles').select('account_type').eq('user_id',user.id).maybeSingle();
+			if(error){$('#save-message').textContent=error.message;return;}
+			const mode=data?.account_type??'client';
+			(form.elements.namedItem('account_type') as RadioNodeList).value=mode;
+			$('#mode-notice').textContent=mode==='freelancer'
+				?'Tus pedidos ya publicados seguirán visibles. Para administrarlos o publicar nuevos, vuelve a modo Cliente.'
+				:'En modo Cliente puedes publicar y editar pedidos. Si cambias a Solo freelance, los pedidos abiertos que ya publicaste seguirán visibles.';
+		};
+		$('#login').addEventListener('click',async()=>{
+			if(!supabase)return;
+			const {error}=await supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo:window.location.href}});
+			if(error)$('#login-error').textContent=error.message;
+		});
+		form.addEventListener('change',event=>{
+			if((event.target as HTMLInputElement).name!=='account_type')return;
+			const mode=(form.elements.namedItem('account_type') as RadioNodeList).value;
+			$('#mode-notice').textContent=mode==='freelancer'
+				?'Tus pedidos ya publicados seguirán visibles. No podrás publicar ni editar pedidos hasta volver a modo Cliente.'
+				:'En modo Cliente puedes publicar y editar pedidos.';
+		});
+		form.addEventListener('submit',async event=>{
+			event.preventDefault();
+			if(!supabase||!user)return;
+			const button=form.querySelector<HTMLButtonElement>('button[type=submit]')!;
+			const message=$('#save-message');
+			const mode=(form.elements.namedItem('account_type') as RadioNodeList).value;
+			button.disabled=true;button.textContent='Guardando…';message.textContent='';
+			const {error}=await supabase.rpc('set_my_account_type',{p_account_type:mode});
+			button.disabled=false;button.textContent='Guardar modo';
+			if(error){message.textContent=error.message;message.className='save-message error';return;}
+			message.textContent=mode==='freelancer'?'Modo Solo freelance guardado. Tus pedidos existentes permanecen visibles.':'Modo Cliente guardado. Ya puedes publicar y editar pedidos.';
+			message.className='save-message success';
+		});
+		await showMode();
+		if(supabase)supabase.auth.onAuthStateChange(()=>void showMode());
+	</script>
+	<style>
+		.account-page{--green:#14a800;--ink:#203128;--muted:#6b786f;--line:#e4eae5;max-width:900px;margin:auto;padding:0 24px 70px;font-family:'DM Sans',Arial,sans-serif;color:var(--ink)}
+		.topbar{height:78px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}
+		.brand{display:flex;align-items:center;gap:10px;color:#173b2a;text-decoration:none;font-size:18px;font-weight:700}.brand img{width:48px;height:48px;object-fit:contain}.green{color:var(--green)}
+		.back-link{color:#59685e;font-size:13px;text-decoration:none}.back-link:hover{color:var(--green)}
+		.intro{padding:42px 0 22px}.eyebrow{color:#64736a;font:10px monospace;letter-spacing:1px}.intro h1{margin:12px 0 8px;color:#193728;font-size:34px;letter-spacing:-1px}.intro p{margin:0;color:var(--muted);font-size:14px;line-height:1.6}
+		.account-card{border:1px solid var(--line);border-radius:15px;background:white;padding:28px;box-shadow:0 6px 22px #173b2908}.loading{color:var(--muted);font-size:13px}
+		fieldset{display:grid;gap:12px;margin:0;border:0;padding:0}legend{margin-bottom:13px;font-size:14px;font-weight:700}
+		.mode-option{display:flex;align-items:center;gap:13px;border:1px solid #e3eae4;border-radius:11px;padding:16px;cursor:pointer;transition:.15s}
+		.mode-option:has(input:checked){border-color:#70c466;background:#f5fbf3;box-shadow:0 0 0 3px #14a80012}
+		.mode-option input{width:17px;height:17px;accent-color:#14a800}
+		.mode-icon{display:grid;width:38px;height:38px;flex:none;place-items:center;border-radius:10px;background:#eff8ed;color:#21851a;font-size:20px}
+		.mode-copy{display:grid;gap:4px}.mode-copy strong{font-size:13px}.mode-copy small{color:var(--muted);font-size:11px;line-height:1.5}
+		.notice{margin:16px 0;border-radius:9px;background:#f6faf5;padding:12px 14px;color:#65746a;font-size:11px;line-height:1.6}
+		.primary-button{border:0;border-radius:999px;background:var(--green);padding:13px 19px;color:#fff;font-size:12px;font-weight:700;cursor:pointer}.primary-button:hover{background:#108e00}.primary-button:disabled{opacity:.6;cursor:wait}
+		#login-panel h2{margin:0 0 8px;font-size:19px}#login-panel>p{color:var(--muted);font-size:12px}
+		.save-message{font-size:12px;line-height:1.6}.success{color:#16850d}.error{color:#b42318}
+		[hidden]{display:none!important}
+		@media(max-width:600px){.account-page{padding:0 15px 45px}.topbar{height:68px}.brand{font-size:16px}.brand img{width:42px;height:42px}.intro{padding:30px 0 18px}.intro h1{font-size:28px}.intro p{font-size:13px}.account-card{padding:20px 16px}.mode-option{padding:13px;gap:10px}}
+	</style>
+</Layout>

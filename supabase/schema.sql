@@ -33,10 +33,18 @@ alter table public.projects
 create table if not exists public.marketplace_profiles (
   user_id uuid primary key references auth.users(id) on delete cascade,
   role text not null default 'member' check (role in ('member', 'admin')),
+  account_type text not null default 'client',
   paypal_merchant_id text,
   paypal_onboarded boolean not null default false,
   created_at timestamptz not null default now()
 );
+alter table public.marketplace_profiles
+  add column if not exists account_type text not null default 'client';
+alter table public.marketplace_profiles
+  drop constraint if exists marketplace_profiles_account_type_check;
+alter table public.marketplace_profiles
+  add constraint marketplace_profiles_account_type_check
+  check (account_type in ('client', 'freelancer'));
 insert into public.marketplace_profiles (user_id)
 select id from auth.users
 on conflict (user_id) do nothing;
@@ -53,6 +61,30 @@ drop trigger if exists on_auth_user_created_marketplace on auth.users;
 create trigger on_auth_user_created_marketplace
   after insert on auth.users
   for each row execute procedure public.create_marketplace_profile();
+
+create or replace function public.set_my_account_type(p_account_type text)
+returns text
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_user_id uuid := auth.uid();
+begin
+  if v_user_id is null then
+    raise exception 'Authentication required' using errcode = '28000';
+  end if;
+  if p_account_type not in ('client', 'freelancer') then
+    raise exception 'Tipo de cuenta no válido';
+  end if;
+  insert into public.marketplace_profiles (user_id, account_type)
+  values (v_user_id, p_account_type)
+  on conflict (user_id) do update set account_type = excluded.account_type;
+  return p_account_type;
+end;
+$$;
+revoke all on function public.set_my_account_type(text) from public, anon;
+grant execute on function public.set_my_account_type(text) to authenticated;
 
 create table if not exists public.project_interests (
   id uuid primary key default gen_random_uuid(),
@@ -208,6 +240,10 @@ create policy "Authenticated users can upload own project attachments"
   with check (
     bucket_id = 'project-attachments'
     and (storage.foldername(name))[1] = auth.uid()::text
+    and exists (
+      select 1 from public.marketplace_profiles mp
+      where mp.user_id = auth.uid() and mp.account_type = 'client'
+    )
   );
 drop policy if exists "Anyone can read project attachments" on storage.objects;
 create policy "Anyone can read project attachments"
@@ -479,6 +515,12 @@ begin
   if v_user_id is null then
     raise exception 'Authentication required' using errcode = '28000';
   end if;
+  if not exists (
+    select 1 from public.marketplace_profiles
+    where user_id = v_user_id and account_type = 'client'
+  ) then
+    raise exception 'Tu cuenta está en modo freelance. Cambia a modo cliente para publicar proyectos.';
+  end if;
   if char_length(trim(p_title)) not between 8 and 160
     or char_length(trim(p_description)) not between 20 and 5000
     or p_category is null or p_category not in ('Desarrollo web', 'Videojuegos', 'Aplicaciones', 'Diseño', 'Programación', 'Otro')
@@ -539,6 +581,12 @@ declare
 begin
   if v_user_id is null then
     raise exception 'Authentication required' using errcode = '28000';
+  end if;
+  if not exists (
+    select 1 from public.marketplace_profiles
+    where user_id = v_user_id and account_type = 'client'
+  ) then
+    raise exception 'Tu cuenta está en modo freelance. Cambia a modo cliente para editar pedidos.';
   end if;
   if char_length(trim(coalesce(p_title, ''))) not between 8 and 160
     or char_length(trim(coalesce(p_description, ''))) not between 20 and 5000

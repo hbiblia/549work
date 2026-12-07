@@ -5,7 +5,7 @@ import Layout from '../layouts/Layout.astro';
 	<div class="app">
 		<header class="nav">
 			<a href="https://549gamestudio.com" class="brand" aria-label="Ir a 549 Game Studio"><img class="brand-logo" src="/brand-logo.png" alt="549 Game Studio" /><span>549<span class="green">work</span></span></a>
-			<nav class="main-nav" aria-label="Navegación principal"><a class="nav-link" id="my-account-link" href="/account" hidden>Mi cuenta</a><span class="points-pill" id="points-badge" hidden></span><a class="button primary publish-nav" href="/publish">Publicar un pedido <b>＋</b></a><button class="user-button" id="account" hidden></button></nav>
+			<nav class="main-nav" aria-label="Navegación principal"><a class="nav-link" href="/proyectos">Proyectos personales</a><a class="nav-link" id="my-account-link" href="/account" hidden>Mi cuenta</a><span class="points-pill" id="points-badge" hidden></span><a class="button primary publish-nav" href="/publish">Publicar un pedido <b>＋</b></a><button class="user-button" id="account" hidden></button></nav>
 		</header>
 		<main>
 			<div class="payment-banner" id="payment-banner" hidden aria-live="polite"></div>
@@ -138,7 +138,7 @@ import Layout from '../layouts/Layout.astro';
 		void loadProjects();
 	</script>
 	<style>
-		@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Princess+Sofia&display=swap');
+		@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Skranji:wght@400;700&display=swap');
 		.app{--green:#14a800;--ink:#1e3025;--muted:#6c7a70;--line:#e5ebe6;min-height:100vh;color:var(--ink);background:#fff;font-family:'DM Sans',sans-serif}
 		.nav{height:72px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 max(22px,calc((100vw - 1160px)/2))}.brand{display:flex;align-items:center;gap:9px;text-decoration:none;color:#173b2a;font-weight:700;font-size:15px}.green{color:var(--green)}.brand-mark{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:var(--green);color:#fff;font-size:20px;font-weight:700}.brand-mark.small{width:27px;height:27px;font-size:16px}
 		nav{display:flex;align-items:center;gap:25px}.nav-link{font-size:11px;color:#536359;text-decoration:none}.nav-link:hover{color:var(--green)}.button{border:0;border-radius:999px;padding:12px 17px;font-size:11px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:16px;text-decoration:none}.primary{background:var(--green);color:white}.primary:hover{background:#108d00}.button b{font-size:14px}.user-button{border:1px solid var(--line);background:#f6faf5;padding:9px 13px;border-radius:999px;color:#386d31;font-size:10px;cursor:pointer}button[hidden]{display:none!important}
@@ -178,7 +178,7 @@ import Layout from '../layouts/Layout.astro';
 		@media(max-width:720px){.nav{height:68px;padding:0 15px}.nav .main-nav{gap:9px}.nav .nav-link{display:none}.nav .publish-nav{min-height:40px;padding:10px 13px;font-size:10px}.nav .user-button{min-height:38px;padding:0 10px;font-size:9px}}
 		.nav .main-nav{flex:0 1 auto;justify-content:flex-end;margin-left:auto;gap:clamp(14px,2vw,26px)}
 		.nav .nav-link{border-radius:8px;padding:10px 11px;transition:color .16s,background .16s}
-		.nav .brand>span{font-family:'Princess Sofia',cursive;font-size:35px;font-weight:400;line-height:1;letter-spacing:0}
+		.nav .brand>span{font-family:'Skranji',cursive;font-size:35px;font-weight:400;line-height:1;letter-spacing:0}
 		.nav .nav-link:hover{background:#f2f8f0}
 		.nav .points-pill{display:inline-flex;min-width:78px;justify-content:center;align-items:center}
 		.nav .publish-nav{min-width:188px;justify-content:space-between;padding:0 19px}

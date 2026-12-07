@@ -1,0 +1,158 @@
+---
+import Layout from '../layouts/Layout.astro';
+
+const itchProfile = 'https://slam.itch.io/';
+const decode = (value: string) => value
+	.replace(/<[^>]*>/g, '')
+	.replace(/&amp;/g, '&')
+	.replace(/&quot;/g, '"')
+	.replace(/&#0*39;|&#x0*27;/gi, "'")
+	.replace(/&lt;/g, '<')
+	.replace(/&gt;/g, '>')
+	.replace(/&nbsp;/g, ' ')
+	.replace(/&#(\d+);/g, (_match, code) => String.fromCodePoint(Number(code)))
+	.replace(/&#x([0-9a-f]+);/gi, (_match, code) => String.fromCodePoint(parseInt(code, 16)))
+	.trim();
+
+let games: { id: string; title: string; url: string; image: string; description: string; price: string; genre: string; platform: string }[] = [];
+let sourceAvailable = false;
+
+try {
+	const response = await fetch(itchProfile, {
+		headers: { 'User-Agent': 'Mozilla/5.0 (compatible; 549WorkProjects/1.0)' },
+		signal: AbortSignal.timeout(8000),
+	});
+	if (response.ok) {
+		const html = await response.text();
+		const gridStart = html.indexOf('class="game_grid_widget base_widget user_game_grid"');
+		const collectionsStart = html.indexOf('<section class="collections"');
+		const profileGrid = gridStart >= 0
+			? html.slice(gridStart, collectionsStart > gridStart ? collectionsStart : undefined)
+			: '';
+		const cells = [...profileGrid.matchAll(/<div data-game_id="(\d+)" class="game_cell[\s\S]*?(?=<div data-game_id="|$)/g)];
+		games = cells.map(([, id, chunk]) => {
+			const link = chunk.match(/<a href="(https:\/\/slam\.itch\.io\/[^"]+)" class="title game_link"[^>]*>([\s\S]*?)<\/a>/);
+			if (!link) return null;
+			const image = chunk.match(/data-lazy_src="([^"]+)"/)?.[1] ?? '';
+			const description = chunk.match(/<div[^>]*class="game_text"[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? '';
+			const price = chunk.match(/<div class="price_value">([\s\S]*?)<\/div>/)?.[1] ?? '';
+			const genre = chunk.match(/<div class="game_genre">([\s\S]*?)<\/div>/)?.[1] ?? '';
+			const platform = chunk.match(/<span class="web_flag">([\s\S]*?)<\/span>/)?.[1]
+				?? chunk.match(/<span class="icon [^"]+"[^>]*title="([^"]+)"/)?.[1]
+				?? '';
+			return {
+				id,
+				title: decode(link[2]),
+				url: link[1],
+				image,
+				description: decode(description),
+				price: decode(price),
+				genre: decode(genre),
+				platform: decode(platform.replace(/^Download for /i, '')),
+			};
+		}).filter((game): game is NonNullable<typeof game> => !!game);
+		sourceAvailable = games.length > 0;
+	}
+} catch (error) {
+	console.warn('No se pudieron consultar los proyectos públicos de itch.io:', error);
+}
+if (!games.length) {
+	games = [
+		{ id: '5468024', title: 'Sprout - Grow your goals. One quest at a time.', url: 'https://slam.itch.io/sprout', image: 'https://img.itch.zone/aW1nLzMyOTY0OTI4LnBuZw==/315x250%23c/GM1Yll.png', description: 'Grow your goals. One quest at a time.', price: '', genre: '', platform: 'Android' },
+		{ id: '5418105', title: 'Sonara', url: 'https://slam.itch.io/sonara', image: 'https://img.itch.zone/aW1nLzMyNjQwMDY5LnBuZw==/315x250%23c/OAQcQA.png', description: '', price: '$2.99', genre: '', platform: 'Windows' },
+		{ id: '5415603', title: 'SafeRing — Call Control and Link Protection', url: 'https://slam.itch.io/safering', image: 'https://img.itch.zone/aW1nLzMyNjI0MDE0LnBuZw==/315x250%23c/E2Mb%2FR.png', description: 'Protección para llamadas y enlaces.', price: '$1.99', genre: '', platform: 'Android' },
+		{ id: '4441443', title: 'Ziphoric', url: 'https://slam.itch.io/ziphoric', image: 'https://img.itch.zone/aW1nLzI2NDgxMjAxLnBuZw==/315x250%23c/zpeZpY.png', description: 'Connect numbered points in sequence, trace clever paths, and fill the grid without mistakes.', price: '$4.99', genre: 'Puzzle', platform: 'Windows' },
+		{ id: '4431521', title: 'The Network of Shadows', url: 'https://slam.itch.io/shadows', image: 'https://img.itch.zone/aW1nLzI2NDYxODE0LnBuZw==/315x250%23c/3YtS0f.png', description: 'Hack. Decrypt. Find the mole. All from an old terminal.', price: '$4.99', genre: 'Interactive Fiction', platform: 'Windows' },
+		{ id: '4410590', title: 'PolyDefend', url: 'https://slam.itch.io/polydefend', image: 'https://img.itch.zone/aW1nLzI2Mzc3MTI4LnBuZw==/315x250%23c/0qRqqY.png', description: 'Geometric tower defense where every wave deals you a different hand.', price: '$4.99', genre: 'Strategy', platform: 'Windows' },
+		{ id: '4400917', title: 'VisioRec - Lightweight Screen Recorder for Windows', url: 'https://slam.itch.io/visiorec', image: 'https://img.itch.zone/aW1nLzI2MjM2ODkzLnBuZw==/315x250%23c/lcGE%2B0.png', description: 'Record your screen instantly — lightweight, fast, and no bloat.', price: '', genre: '', platform: 'Windows' },
+		{ id: '350884', title: 'ProjectEhO', url: 'https://slam.itch.io/project-sonar', image: 'https://img.itch.zone/aW1nLzE3NDU4OTgucG5n/315x250%23c/WHV0CS.png', description: '', price: '', genre: 'Survival', platform: 'Windows' },
+		{ id: '29379', title: 'Box', url: 'https://slam.itch.io/box', image: 'https://img.itch.zone/aW1hZ2UvMjkzNzkvMTIyNTg2LnBuZw==/315x250%23c/O1v%2FxL.png', description: 'Rápido rápido debes escapar de varios cuartos antes de que se termine el tiempo.', price: '', genre: 'Puzzle', platform: '' },
+	];
+	sourceAvailable = true;
+}
+---
+<Layout title="Proyectos personales — 549.GameStudio">
+	<main class="games-page">
+		<header class="topbar">
+			<a class="brand" href="https://549gamestudio.com" aria-label="Ir a 549 Game Studio">
+				<img src="/brand-logo.png" alt="" />
+				<span>549<span class="green">work</span></span>
+			</a>
+			<a class="back-link" href="/">← Volver a 549Work</a>
+		</header>
+
+		<section class="intro">
+			<div class="eyebrow"><span></span>549.GAMESTUDIO · PROYECTOS PERSONALES</div>
+			<h1>Ideas que se convierten<br /><em>en proyectos.</em></h1>
+			<p>Juegos, herramientas y experimentos creados por 549.GameStudio.</p>
+			<a class="profile-link" href={itchProfile} target="_blank" rel="noopener noreferrer">
+				Ver perfil en itch.io <span aria-hidden="true">↗</span>
+			</a>
+		</section>
+
+		<section class="projects-section" aria-labelledby="projects-title">
+			<div class="section-heading">
+				<div><div class="section-kicker">PORTAFOLIO</div><h2 id="projects-title">Proyectos publicados</h2></div>
+				<span class="project-count">{games.length} {games.length === 1 ? 'proyecto' : 'proyectos'}</span>
+			</div>
+
+			{sourceAvailable ? (
+				<div class="game-grid">
+					{games.map((game) => (
+						<a class="game-card" href={game.url} target="_blank" rel="noopener noreferrer">
+							<div class="cover">
+								{game.image
+									? <img src={game.image} alt="" loading="lazy" />
+									: <div class="cover-placeholder">549<span>work</span></div>}
+								<span class="open-game" aria-hidden="true">↗</span>
+							</div>
+							<div class="game-info">
+								<div class="game-tags">
+									{game.genre && <span class="game-tag">{game.genre}</span>}
+									{game.platform && <span class="game-tag platform">{game.platform}</span>}
+								</div>
+								<h3>{game.title}</h3>
+								{game.description && <p>{game.description}</p>}
+								<div class="game-footer">
+									<span>{game.price || 'Gratis'}</span><b>Ver proyecto <span aria-hidden="true">→</span></b>
+								</div>
+							</div>
+						</a>
+					))}
+				</div>
+			) : (
+				<div class="unavailable">
+					<div class="unavailable-icon">↗</div>
+					<h3>Visita el portafolio en itch.io</h3>
+					<p>No pudimos cargar los proyectos ahora mismo. Puedes verlos directamente en el perfil oficial.</p>
+					<a class="profile-link" href={itchProfile} target="_blank" rel="noopener noreferrer">Abrir slam.itch.io <span aria-hidden="true">↗</span></a>
+				</div>
+			)}
+		</section>
+		<footer><span>© 549.GameStudio</span><a href={itchProfile} target="_blank" rel="noopener noreferrer">Perfil oficial en itch.io ↗</a></footer>
+	</main>
+	<style>
+		@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Skranji:wght@400;700&display=swap');
+		.games-page{--green:#14a800;--ink:#1e3025;--muted:#6c7a70;--line:#e5ebe6;max-width:1160px;margin:auto;padding:0 24px 55px;color:var(--ink);font-family:'DM Sans',Arial,sans-serif}
+		.topbar{height:78px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}
+		.brand{display:flex;align-items:center;gap:10px;color:#173b2a;text-decoration:none;font-size:18px;font-weight:700}.brand img{width:48px;height:48px;object-fit:contain}.brand>span{font-family:'Skranji',cursive;font-size:35px;font-weight:400;line-height:1}.green{color:var(--green)}
+		.back-link{color:#59685e;font-size:12px;text-decoration:none}.back-link:hover{color:var(--green)}
+		.intro{position:relative;overflow:hidden;margin:28px 0 32px;border:1px solid #dcebd8;border-radius:20px;background:radial-gradient(ellipse at 85% 10%,#dff2da 0,transparent 40%),linear-gradient(125deg,#f7fbf5,#fff 72%);padding:48px 52px}
+		.eyebrow,.section-kicker{display:flex;align-items:center;gap:8px;color:#617269;font:10px 'DM Mono',monospace;letter-spacing:1px}.eyebrow span{width:7px;height:7px;border-radius:50%;background:var(--green)}
+		h1{margin:19px 0 12px;color:#173b29;font-size:clamp(38px,5vw,58px);font-weight:600;line-height:1.04;letter-spacing:-2.5px}h1 em{color:var(--green);font-style:normal}
+		.intro>p{margin:0 0 22px;color:var(--muted);font-size:14px;line-height:1.7}
+		.profile-link{display:inline-flex;align-items:center;gap:12px;border:1px solid #14a800;border-radius:999px;background:#14a800;padding:12px 17px;color:white;font-size:12px;font-weight:700;text-decoration:none;transition:background .16s,transform .16s}.profile-link:hover{transform:translateY(-1px);background:#108e00}.profile-link span{font-size:15px}
+		.projects-section{padding:6px 0 30px}.section-heading{display:flex;align-items:end;justify-content:space-between;margin-bottom:17px}.section-kicker{font-size:9px}.section-heading h2{margin:7px 0 0;color:#203128;font-size:24px;letter-spacing:-.7px}.project-count{color:#758178;font:11px 'DM Mono',monospace}
+		.game-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+		.game-card{min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:14px;background:#fff;color:inherit;text-decoration:none;transition:transform .18s,border-color .18s,box-shadow .18s}.game-card:hover{transform:translateY(-3px);border-color:#b8dcb2;box-shadow:0 12px 28px #173b2912}
+		.cover{position:relative;aspect-ratio:1.5;background:#f1f5f1}.cover img{display:block;width:100%;height:100%;object-fit:cover}.open-game{position:absolute;right:11px;bottom:11px;display:grid;width:30px;height:30px;place-items:center;border:1px solid #ffffff70;border-radius:50%;background:#12251ad9;color:white;font-size:16px}
+		.cover-placeholder{display:grid;width:100%;height:100%;place-content:center;gap:3px;background:linear-gradient(135deg,#eaf6e7,#f5f8f5);color:#173b29;font-family:'Princess Sofia',cursive;font-size:32px;text-align:center}.cover-placeholder span{color:var(--green)}
+		.game-info{padding:15px 16px 14px}.game-tags{display:flex;flex-wrap:wrap;gap:6px;min-height:22px}.game-tag{border-radius:99px;background:#eff8ed;padding:4px 8px;color:#21851a;font-size:9px;font-weight:600}.game-tag.platform{background:#f1f4f6;color:#536878}
+		.game-info h3{margin:10px 0 6px;color:#203128;font-size:16px;line-height:1.35;letter-spacing:-.2px}.game-info>p{display:-webkit-box;min-height:38px;margin:0;overflow:hidden;color:#718076;font-size:11px;line-height:1.6;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+		.game-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;border-top:1px solid #edf1ed;padding-top:12px;color:#617067;font-size:10px}.game-footer>b{color:#16850e;font-size:10px}.game-footer>b span{margin-left:7px;font-size:15px}
+		.unavailable{display:grid;justify-items:center;border:1px dashed #dce7dc;border-radius:14px;padding:48px 20px;text-align:center}.unavailable-icon{display:grid;width:42px;height:42px;place-items:center;border-radius:50%;background:#eff8ed;color:#21851a;font-size:20px}.unavailable h3{margin:13px 0 6px;font-size:17px}.unavailable p{max-width:450px;margin:0 0 18px;color:var(--muted);font-size:12px;line-height:1.6}
+		footer{display:flex;justify-content:space-between;border-top:1px solid var(--line);padding-top:18px;color:#859087;font-size:10px}footer a{color:#526b57;text-decoration:none}footer a:hover{color:var(--green)}
+		@media(max-width:900px){.game-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+		@media(max-width:600px){.games-page{padding:0 15px 38px}.topbar{height:68px}.brand img{width:42px;height:42px}.intro{margin:19px 0 25px;border-radius:15px;padding:32px 23px}.eyebrow{font-size:8px}h1{font-size:39px;letter-spacing:-1.7px}.intro>p{font-size:12px}.section-heading h2{font-size:21px}.game-grid{grid-template-columns:1fr;gap:12px}.game-card{display:grid;grid-template-columns:38% minmax(0,1fr)}.cover{height:100%;min-height:150px;aspect-ratio:auto}.game-info{padding:12px}.game-info h3{font-size:14px}.game-info>p{font-size:10px;min-height:32px}.game-footer{margin-top:10px;padding-top:9px;font-size:9px}.game-footer>b{font-size:9px}footer{gap:12px;flex-wrap:wrap}}
+	</style>
+</Layout>

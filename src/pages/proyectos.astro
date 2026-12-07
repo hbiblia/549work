@@ -2,6 +2,8 @@
 import Layout from '../layouts/Layout.astro';
 
 const itchProfile = 'https://slam.itch.io/';
+const steamSearch = 'https://store.steampowered.com/search/?developer=549gamestudio';
+type ProjectCard = { id: string; title: string; url: string; image: string; description: string; price: string; genre: string; platform: string; source: 'itch.io' | 'Steam' };
 const decode = (value: string) => value
 	.replace(/<[^>]*>/g, '')
 	.replace(/&amp;/g, '&')
@@ -14,7 +16,7 @@ const decode = (value: string) => value
 	.replace(/&#x([0-9a-f]+);/gi, (_match, code) => String.fromCodePoint(parseInt(code, 16)))
 	.trim();
 
-let games: { id: string; title: string; url: string; image: string; description: string; price: string; genre: string; platform: string }[] = [];
+let games: ProjectCard[] = [];
 let sourceAvailable = false;
 
 try {
@@ -30,7 +32,9 @@ try {
 			? html.slice(gridStart, collectionsStart > gridStart ? collectionsStart : undefined)
 			: '';
 		const cells = [...profileGrid.matchAll(/<div data-game_id="(\d+)" class="game_cell[\s\S]*?(?=<div data-game_id="|$)/g)];
-		games = cells.map(([, id, chunk]) => {
+		games = cells.map((match) => {
+			const id = match[1];
+			const chunk = match[0];
 			const link = chunk.match(/<a href="(https:\/\/slam\.itch\.io\/[^"]+)" class="title game_link"[^>]*>([\s\S]*?)<\/a>/);
 			if (!link) return null;
 			const image = chunk.match(/data-lazy_src="([^"]+)"/)?.[1] ?? '';
@@ -49,12 +53,37 @@ try {
 				price: decode(price),
 				genre: decode(genre),
 				platform: decode(platform.replace(/^Download for /i, '')),
+				source: 'itch.io' as const,
 			};
 		}).filter((game): game is NonNullable<typeof game> => !!game);
 		sourceAvailable = games.length > 0;
 	}
 } catch (error) {
 	console.warn('No se pudieron consultar los proyectos públicos de itch.io:', error);
+}
+let steamGames: ProjectCard[] = [];
+try {
+	const response = await fetch(steamSearch, {
+		headers: { 'User-Agent': 'Mozilla/5.0 (compatible; 549WorkProjects/1.0)' },
+		signal: AbortSignal.timeout(8000),
+	});
+	if (response.ok) {
+		const html = await response.text();
+		const rows = [...html.matchAll(/<a href="(https:\/\/store\.steampowered\.com\/app\/(\d+)\/[^"]*)"[\s\S]*?class="search_capsule"><img src="([^"]+)"[\s\S]*?<span class="title">([\s\S]*?)<\/span>[\s\S]*?<div class="search_released[^"]*">([\s\S]*?)<\/div>[\s\S]*?<div class="discount_final_price">([\s\S]*?)<\/div>[\s\S]*?<\/a>/g)];
+		steamGames = rows.map(([, url, id, image, title, released, price]) => ({
+			id,
+			title: decode(title),
+			url: url.split('?')[0],
+			image,
+			description: released ? `Lanzado: ${decode(released)}` : '',
+			price: decode(price),
+			genre: 'Steam',
+			platform: 'PC',
+			source: 'Steam' as const,
+		}));
+	}
+} catch (error) {
+	console.warn('No se pudieron consultar los proyectos públicos de Steam:', error);
 }
 if (!games.length) {
 	games = [
@@ -68,8 +97,10 @@ if (!games.length) {
 		{ id: '350884', title: 'ProjectEhO', url: 'https://slam.itch.io/project-sonar', image: 'https://img.itch.zone/aW1nLzE3NDU4OTgucG5n/315x250%23c/WHV0CS.png', description: '', price: '', genre: 'Survival', platform: 'Windows' },
 		{ id: '29379', title: 'Box', url: 'https://slam.itch.io/box', image: 'https://img.itch.zone/aW1hZ2UvMjkzNzkvMTIyNTg2LnBuZw==/315x250%23c/O1v%2FxL.png', description: 'Rápido rápido debes escapar de varios cuartos antes de que se termine el tiempo.', price: '', genre: 'Puzzle', platform: '' },
 	];
+	games = games.map((game) => ({ ...game, source: 'itch.io' as const }));
 	sourceAvailable = true;
 }
+games = [...games, ...steamGames];
 ---
 <Layout title="Proyectos personales — 549.GameStudio">
 	<main class="games-page">
@@ -87,6 +118,9 @@ if (!games.length) {
 			<p>Juegos, herramientas y experimentos creados por 549.GameStudio.</p>
 			<a class="profile-link" href={itchProfile} target="_blank" rel="noopener noreferrer">
 				Ver perfil en itch.io <span aria-hidden="true">↗</span>
+			</a>
+			<a class="steam-profile-link" href={steamSearch} target="_blank" rel="noopener noreferrer">
+				Ver en Steam <span aria-hidden="true">↗</span>
 			</a>
 		</section>
 
@@ -108,6 +142,7 @@ if (!games.length) {
 							</div>
 							<div class="game-info">
 								<div class="game-tags">
+									<span class="game-tag platform">{game.source}</span>
 									{game.genre && <span class="game-tag">{game.genre}</span>}
 									{game.platform && <span class="game-tag platform">{game.platform}</span>}
 								</div>
@@ -151,8 +186,9 @@ if (!games.length) {
 		.game-info h3{margin:10px 0 6px;color:#203128;font-size:16px;line-height:1.35;letter-spacing:-.2px}.game-info>p{display:-webkit-box;min-height:38px;margin:0;overflow:hidden;color:#718076;font-size:11px;line-height:1.6;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 		.game-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;border-top:1px solid #edf1ed;padding-top:12px;color:#617067;font-size:10px}.game-footer>b{color:#16850e;font-size:10px}.game-footer>b span{margin-left:7px;font-size:15px}
 		.unavailable{display:grid;justify-items:center;border:1px dashed #dce7dc;border-radius:14px;padding:48px 20px;text-align:center}.unavailable-icon{display:grid;width:42px;height:42px;place-items:center;border-radius:50%;background:#eff8ed;color:#21851a;font-size:20px}.unavailable h3{margin:13px 0 6px;font-size:17px}.unavailable p{max-width:450px;margin:0 0 18px;color:var(--muted);font-size:12px;line-height:1.6}
+		.steam-profile-link{display:inline-flex;align-items:center;gap:8px;margin-left:8px;border:1px solid #dce3e9;border-radius:999px;background:#fff;padding:11px 16px;color:#34495b;font-size:12px;font-weight:700;text-decoration:none}.steam-profile-link:hover{border-color:#aebdc8;background:#f7f9fb}.steam-profile-link span{font-size:15px}
 		footer{display:flex;justify-content:space-between;border-top:1px solid var(--line);padding-top:18px;color:#859087;font-size:10px}footer a{color:#526b57;text-decoration:none}footer a:hover{color:var(--green)}
 		@media(max-width:900px){.game-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-		@media(max-width:600px){.games-page{padding:0 15px 38px}.topbar{height:68px}.brand img{width:42px;height:42px}.intro{margin:19px 0 25px;border-radius:15px;padding:32px 23px}.eyebrow{font-size:8px}h1{font-size:39px;letter-spacing:-1.7px}.intro>p{font-size:12px}.section-heading h2{font-size:21px}.game-grid{grid-template-columns:1fr;gap:12px}.game-card{display:grid;grid-template-columns:38% minmax(0,1fr)}.cover{height:100%;min-height:150px;aspect-ratio:auto}.game-info{padding:12px}.game-info h3{font-size:14px}.game-info>p{font-size:10px;min-height:32px}.game-footer{margin-top:10px;padding-top:9px;font-size:9px}.game-footer>b{font-size:9px}footer{gap:12px;flex-wrap:wrap}}
+		@media(max-width:600px){.games-page{padding:0 15px 38px}.topbar{height:68px}.brand img{width:42px;height:42px}.intro{margin:19px 0 25px;border-radius:15px;padding:32px 23px}.eyebrow{font-size:8px}h1{font-size:39px;letter-spacing:-1.7px}.intro>p{font-size:12px}.section-heading h2{font-size:21px}.game-grid{grid-template-columns:1fr;gap:12px}.game-card{display:grid;grid-template-columns:38% minmax(0,1fr)}.cover{height:100%;min-height:150px;aspect-ratio:auto}.game-info{padding:12px}.game-info h3{font-size:14px}.game-info>p{font-size:10px;min-height:32px}.game-footer{margin-top:10px;padding-top:9px;font-size:9px}.game-footer>b{font-size:9px}.steam-profile-link{margin:9px 0 0}footer{gap:12px;flex-wrap:wrap}}
 	</style>
 </Layout>

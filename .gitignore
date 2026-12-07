@@ -6,3 +6,6 @@ supabase/.temp/
 .env.*
 !.env.example
 npm-debug.log*
+
+.vercel
+.env*

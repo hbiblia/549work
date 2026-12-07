@@ -5,7 +5,7 @@ import Layout from '../layouts/Layout.astro';
 	<div class="app">
 		<header class="nav">
 			<a href="/" class="brand"><img class="brand-logo" src="/brand-logo.png" alt="549 Game Studio" /><span>549<span class="green">work</span></span></a>
-			<nav><a class="nav-link" href="#projects">Explorar proyectos</a><a class="nav-link" id="my-projects-link" href="/my-projects" hidden>Mis proyectos</a><span class="points-pill" id="points-badge" hidden></span><button class="button primary" id="publish-top">Publicar un pedido <b>＋</b></button><button class="user-button" id="account" hidden></button></nav>
+			<nav><a class="nav-link" href="#projects">Explorar proyectos</a><a class="nav-link" id="my-projects-link" href="/my-projects" hidden>Mis proyectos</a><span class="points-pill" id="points-badge" hidden></span><a class="button primary" href="/publish">Publicar un pedido <b>＋</b></a><button class="user-button" id="account" hidden></button></nav>
 		</header>
 		<main>
 			<div class="payment-banner" id="payment-banner" hidden aria-live="polite"></div>
@@ -24,27 +24,18 @@ import Layout from '../layouts/Layout.astro';
 					<div class="results-area">
 						<div class="filters"><label class="search">⌕ <input id="query" type="search" placeholder="Buscar proyectos o palabras clave" /></label><select id="sort-order" aria-label="Ordenar proyectos"><option value="newest">Más recientes</option><option value="budget">Mayor presupuesto</option><option value="budget-low">Menor presupuesto</option></select></div>
 						<div class="grid" id="project-list"><div class="loading">Cargando proyectos…</div></div>
-						<div class="empty" id="empty" hidden><span class="empty-icon">✳</span><h3>No hay proyectos que coincidan</h3><p>Prueba con otros filtros o publica el primer pedido.</p><button class="button primary" id="publish-empty">Publicar un pedido <b>↗</b></button></div>
+						<div class="empty" id="empty" hidden><span class="empty-icon">✳</span><h3>No hay proyectos que coincidan</h3><p>Prueba con otros filtros o publica el primer pedido.</p><a class="button primary" href="/publish">Publicar un pedido <b>↗</b></a></div>
 					</div>
 				</div>
 			</section>
 		</main>
 		<footer><a href="/" class="brand"><img class="brand-logo small" src="/brand-logo.png" alt="549 Game Studio" /><span>549<span class="green">work</span></span></a><span>Un espacio para buenas ideas y trabajo independiente.</span><span>© 549Work</span></footer>
 	</div>
-	<div class="modal" id="publish-modal" hidden>
+	<div class="modal" id="interest-modal" hidden>
 		<div class="veil" data-dismiss></div><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title">
 			<button class="close" aria-label="Cerrar" data-dismiss>×</button>
-			<div class="eyebrow"><span></span> PUBLICA TU PEDIDO</div><h2 id="modal-title">Cuéntale al mundo qué necesitas.</h2><p class="dialog-lead">Define el presupuesto que ofreces. El pedido será público para que profesionales puedan descubrirlo.</p>
-			<div id="sign-in-panel" class="signin" hidden><span class="google-symbol">G</span><div><b>Inicia sesión con Google</b><small>Necesitamos verificar tu cuenta antes de publicar.</small></div><button class="button google" id="google-login">Continuar con Google <b>→</b></button><p id="auth-error" class="error" aria-live="polite"></p></div>
-			<form id="project-form" hidden>
-				<div class="points-info"><strong><span id="modal-points">100</span> puntos disponibles</strong><small>Publicar un pedido cuesta 10 puntos. Recibes 100 al inicio de cada mes; los puntos no se acumulan.</small></div>
-				<label>Título del proyecto<input name="title" required minlength="8" maxlength="160" placeholder="Ej. Crear una web para mi negocio" /></label>
-				<label>Categoría<select name="category" required><option value="">Selecciona una categoría</option><option>Desarrollo web</option><option>Videojuegos</option><option>Aplicaciones</option><option>Diseño</option><option>Programación</option><option>Otro</option></select></label>
-				<label>Descripción<textarea name="description" rows="5" required minlength="20" maxlength="5000" placeholder="Describe qué necesitas, los objetivos y las funciones principales."></textarea></label>
-				<div class="budget-row"><label>Presupuesto que ofreces<input name="budget" type="number" min="1" max="10000000" step="0.01" required placeholder="500" /></label><label>Moneda<select name="currency"><option>USD</option><option>EUR</option><option>MXN</option><option>ARS</option><option>COP</option><option>CLP</option></select></label></div>
-				<button class="button primary submit" type="submit">Publicar pedido <b>↗</b></button><p class="notice">Al publicar, aceptas que el título, descripción, presupuesto y nombre público sean visibles para cualquier visitante.</p>
-				<p id="submit-message" class="message" aria-live="polite"></p>
-			</form>
+			<div class="eyebrow"><span></span> PROPUESTA PARA UN PROYECTO</div><h2 id="modal-title">Preséntate al cliente.</h2><p class="dialog-lead">Cuéntale por qué eres la persona adecuada para este pedido.</p>
+			<div id="sign-in-panel" class="signin" hidden><span class="google-symbol">G</span><div><b>Inicia sesión con Google</b><small>Necesitamos verificar tu cuenta antes de enviar una propuesta.</small></div><button class="button google" id="google-login">Continuar con Google <b>→</b></button><p id="auth-error" class="error" aria-live="polite"></p></div>
 			<form id="interest-form" hidden>
 				<div class="points-info"><strong>Preséntate para este proyecto</strong><small>Tu mensaje se enviará al panel de revisión. No se cobra ningún punto por enviar una propuesta.</small></div>
 				<label>¿Por qué eres la persona adecuada?<textarea name="message" rows="5" required minlength="20" maxlength="3000" placeholder="Cuéntale al cliente tu experiencia y cómo abordarías el proyecto."></textarea></label>
@@ -63,15 +54,12 @@ import Layout from '../layouts/Layout.astro';
 		const list = $('#project-list');
 		const empty = $('#empty');
 		const count = $('#project-count');
-		const modal = $('#publish-modal');
+		const modal = $('#interest-modal');
 		const signIn = $('#sign-in-panel');
-		const projectForm = $('#project-form') as HTMLFormElement;
 		const interestForm = $('#interest-form') as HTMLFormElement;
 		const authError = $('#auth-error');
-		const submitMessage = $('#submit-message');
 		const paymentBanner = $('#payment-banner');
 		let currentUser: User | null = null;
-		let modalMode: 'publish' | 'interest' = 'publish';
 		let selectedProjectId = '';
 		let pointBalance: number | null = null;
 		let allProjects: Project[] = [];
@@ -110,24 +98,11 @@ import Layout from '../layouts/Layout.astro';
 			allProjects = (data ?? []) as Project[];
 			renderProjects();
 		};
-		const openModal = () => {
-			modalMode = 'publish';
-			selectedProjectId = '';
-			modal.hidden = false;
-			document.body.classList.add('modal-open');
-			signIn.hidden = !!currentUser;
-			projectForm.hidden = !currentUser;
-			interestForm.hidden = true;
-			authError.textContent = '';
-			submitMessage.textContent = '';
-		};
 		const openInterest = (projectId:string) => {
-			modalMode = 'interest';
 			selectedProjectId = projectId;
 			modal.hidden = false;
 			document.body.classList.add('modal-open');
 			signIn.hidden = !!currentUser;
-			projectForm.hidden = true;
 			interestForm.hidden = !currentUser;
 			authError.textContent = '';
 			$('#interest-message').textContent = '';
@@ -135,7 +110,6 @@ import Layout from '../layouts/Layout.astro';
 		const closeModal = () => { modal.hidden = true; document.body.classList.remove('modal-open'); };
 		document.querySelectorAll('[data-dismiss]').forEach(el => el.addEventListener('click',closeModal));
 		document.addEventListener('keydown',event => { if(event.key === 'Escape') closeModal(); });
-		['#publish-top','#publish-hero','#publish-empty'].forEach(sel => document.querySelector(sel)?.addEventListener('click',openModal));
 		$('#query').addEventListener('input',renderProjects);
 		list.addEventListener('click',event=>{
 			const button=(event.target as HTMLElement).closest<HTMLButtonElement>('[data-interest]');
@@ -153,7 +127,6 @@ import Layout from '../layouts/Layout.astro';
 			pointBalance=Number(data);
 			$('#points-badge').textContent=`${pointBalance} puntos`;
 			$('#points-badge').hidden=false;
-			$('#modal-points').textContent=String(pointBalance);
 		};
 		const setUser = (user:User|null) => {
 			currentUser = user;
@@ -163,38 +136,16 @@ import Layout from '../layouts/Layout.astro';
 			$('#my-projects-link').hidden = !user;
 			$('#points-badge').hidden = !user;
 			if(user) void refreshPoints();
-			else { pointBalance=null; $('#modal-points').textContent='100'; }
+			else { pointBalance=null; }
 		};
 		$('#google-login').addEventListener('click',async()=>{
 			if(!supabase){authError.textContent='Configura Supabase para activar el acceso con Google.';return;}
 			sessionStorage.setItem('549work-open-publish','1');
-			sessionStorage.setItem('549work-modal-mode',modalMode);
-			if(selectedProjectId)sessionStorage.setItem('549work-interest-project',selectedProjectId);
+			sessionStorage.setItem('549work-interest-project',selectedProjectId);
 			const {error}=await supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo:window.location.origin}});
-			if(error){sessionStorage.removeItem('549work-open-publish');sessionStorage.removeItem('549work-modal-mode');sessionStorage.removeItem('549work-interest-project');authError.textContent=error.message;}
+			if(error){sessionStorage.removeItem('549work-open-publish');sessionStorage.removeItem('549work-interest-project');authError.textContent=error.message;}
 		});
 		$('#account').addEventListener('click',async()=>{if(supabase) await supabase.auth.signOut();setUser(null);});
-		projectForm.addEventListener('submit',async event=>{
-			event.preventDefault();
-			if(!supabase||!currentUser)return;
-			const button=projectForm.querySelector<HTMLButtonElement>('button[type=submit]')!;
-			button.disabled=true;submitMessage.textContent='';
-			const values=new FormData(projectForm);
-			const {data,error}=await supabase.rpc('publish_project',{
-				p_title:values.get('title'),
-				p_category:values.get('category'),
-				p_description:values.get('description'),
-				p_budget:Number(values.get('budget')),
-				p_currency:values.get('currency'),
-			});
-			button.disabled=false;
-			if(error){submitMessage.textContent=error.message;submitMessage.className='message error';return;}
-			const result=Array.isArray(data)?data[0]:data;
-			if(result?.points_remaining!==undefined){pointBalance=Number(result.points_remaining);$('#points-badge').textContent=`${pointBalance} puntos`;}
-			$('#modal-points').textContent=String(pointBalance ?? 0);
-			submitMessage.textContent='¡Pedido publicado! Ya está visible para todos.';submitMessage.className='message success';
-			projectForm.reset();await loadProjects();setTimeout(closeModal,1000);
-		});
 		interestForm.addEventListener('submit',async event=>{
 			event.preventDefault();
 			if(!supabase||!currentUser||!selectedProjectId)return;
@@ -213,10 +164,9 @@ import Layout from '../layouts/Layout.astro';
 			supabase.auth.onAuthStateChange((_event,session)=>setUser(session?.user ?? null));
 			if(data.session?.user&&sessionStorage.getItem('549work-open-publish')){
 				sessionStorage.removeItem('549work-open-publish');
-				const savedMode=sessionStorage.getItem('549work-modal-mode');
 				const savedProject=sessionStorage.getItem('549work-interest-project');
-				sessionStorage.removeItem('549work-modal-mode');sessionStorage.removeItem('549work-interest-project');
-				if(savedMode==='interest'&&savedProject)openInterest(savedProject);else openModal();
+				sessionStorage.removeItem('549work-interest-project');
+				if(savedProject)openInterest(savedProject);
 			}
 			const returnParams = new URLSearchParams(window.location.search);
 			if(returnParams.get('payment')==='cancelled'){

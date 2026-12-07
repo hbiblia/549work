@@ -252,14 +252,15 @@ begin
 end;
 $$;
 
-create or replace function public.publish_project(
+drop function if exists public.publish_project(text, text, text, numeric, text);
+create function public.publish_project(
   p_title text,
   p_category text,
   p_description text,
   p_budget numeric,
   p_currency text default 'USD'
 )
-returns table (project_id uuid, points_remaining integer)
+returns table (project_id uuid, points_remaining integer, points_charged integer)
 language plpgsql
 security definer
 set search_path = public, pg_temp
@@ -268,6 +269,7 @@ declare
   v_user_id uuid := auth.uid();
   v_month date := date_trunc('month', now() at time zone 'utc')::date;
   v_remaining integer;
+  v_cost integer;
   v_project_id uuid;
   v_currency text := upper(coalesce(p_currency, 'USD'));
 begin
@@ -282,19 +284,28 @@ begin
     raise exception 'Datos del proyecto no válidos';
   end if;
 
+  v_cost := case p_category
+    when 'Desarrollo web' then 10
+    when 'Videojuegos' then 30
+    when 'Aplicaciones' then 20
+    when 'Diseño' then 10
+    when 'Programación' then 15
+    else 10
+  end;
+
   perform public.get_my_monthly_points();
   update public.monthly_point_balances
-    set remaining = remaining - 10, updated_at = now()
-    where user_id = v_user_id and month_start = v_month and remaining >= 10
+    set remaining = remaining - v_cost, updated_at = now()
+    where user_id = v_user_id and month_start = v_month and remaining >= v_cost
     returning remaining into v_remaining;
   if not found then
-    raise exception 'No tienes puntos suficientes. Recibes 100 puntos nuevos al iniciar cada mes.';
+    raise exception 'No tienes puntos suficientes para esta categoría. Recibes 100 puntos nuevos al iniciar cada mes.';
   end if;
 
   insert into public.projects (owner_id, title, category, description, budget, currency)
   values (v_user_id, trim(p_title), p_category, trim(p_description), p_budget, v_currency)
   returning id into v_project_id;
-  return query select v_project_id, v_remaining;
+  return query select v_project_id, v_remaining, v_cost;
 end;
 $$;
 

@@ -1,6 +1,6 @@
 # 549Work
 
-Public project marketplace built with Astro, Supabase, and Vercel. Anyone can browse open project requests; Google sign-in is required to publish a request. The client sets their offered budget when publishing.
+Public project marketplace built with SvelteKit, Supabase, and Vercel. Anyone can browse open project requests; Google sign-in is required to publish a request. The client sets their offered budget when publishing.
 
 ## Local setup
 
@@ -16,7 +16,7 @@ Public project marketplace built with Astro, Supabase, and Vercel. Anyone can br
 
 ## Deploy
 
-- Import this repository into Vercel. The Astro static build is detected automatically.
+- Import this repository into Vercel. The SvelteKit Vercel adapter builds the application and API endpoints.
 - Add `PUBLIC_SUPABASE_URL` and `PUBLIC_SUPABASE_ANON_KEY` to Vercel project environment variables.
 - In Supabase Auth URL Configuration, set the production site URL and add `https://<your-vercel-domain>/**` to allowed redirect URLs.
 - Never put a Supabase `service_role` key in this frontend project.

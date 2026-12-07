@@ -1,6 +1,7 @@
 node_modules/
 dist/
 .astro/
+.svelte-kit/
 supabase/.temp/
 .env
 .env.*

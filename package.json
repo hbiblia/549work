@@ -2,13 +2,26 @@
   "name": "549work",
   "type": "module",
   "version": "1.0.0",
+  "imports": {
+    "#lib/*": "./src/lib/*"
+  },
   "scripts": {
-    "dev": "astro dev",
-    "build": "astro build",
-    "preview": "astro preview"
+    "dev": "vite dev",
+    "build": "vite build",
+    "preview": "vite preview",
+    "check": "svelte-check"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.49.1",
-    "astro": "^5.7.5"
+    "@supabase/supabase-js": "^2.49.1"
+  },
+  "devDependencies": {
+    "@sveltejs/adapter-auto": "^9.0.0",
+    "@sveltejs/kit": "^3.5.1",
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@types/node": "^26.6.11",
+    "svelte": "^5.60.2",
+    "svelte-check": "^4.7.9",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.1"
   }
 }

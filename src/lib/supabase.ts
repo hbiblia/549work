@@ -9,10 +9,7 @@ declare global {
 	}
 }
 
-// Astro inlines component and page scripts separately. Cache on window so both
-// entry scripts use one auth client and cannot race refresh-token rotation.
+// Keep one browser client across route changes to prevent competing refreshes.
 export const supabase: SupabaseClient | null = url && key
-	? (typeof window === 'undefined'
-		? createClient(url, key)
-		: (window.__549workSupabase ??= createClient(url, key)))
+	? (typeof window === 'undefined' ? createClient(url, key) : (window.__549workSupabase ??= createClient(url, key)))
 	: null;

@@ -201,9 +201,11 @@ import Layout from '../layouts/Layout.astro';
 		if(supabase)supabase.auth.onAuthStateChange(()=>void showMode());
 	</script>
 	<style>
+		@import url('https://fonts.googleapis.com/css2?family=Princess+Sofia&display=swap');
 		.account-page{--green:#14a800;--ink:#203128;--muted:#6b786f;--line:#e4eae5;max-width:1180px;margin:auto;padding:0 30px 70px;font-family:'DM Sans',Arial,sans-serif;color:var(--ink)}
 		.topbar{height:78px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}
 		.brand{display:flex;align-items:center;gap:10px;color:#173b2a;text-decoration:none;font-size:18px;font-weight:700}.brand img{width:48px;height:48px;object-fit:contain}.green{color:var(--green)}
+		.brand>span{font-family:'Princess Sofia',cursive;font-size:35px;font-weight:400;line-height:1;letter-spacing:0}
 		.back-link{color:#59685e;font-size:13px;text-decoration:none}.back-link:hover{color:var(--green)}
 		.intro{padding:42px 0 22px}.eyebrow{color:#64736a;font:10px monospace;letter-spacing:1px}.intro h1{margin:12px 0 8px;color:#193728;font-size:34px;letter-spacing:-1px}.intro p{margin:0;color:var(--muted);font-size:14px;line-height:1.6}
 		.account-layout{display:grid;grid-template-columns:250px minmax(0,1fr);gap:22px;align-items:start}.account-sidebar[hidden]{display:none}

@@ -70,16 +70,36 @@ try {
 	if (response.ok) {
 		const html = await response.text();
 		const rows = [...html.matchAll(/<a href="(https:\/\/store\.steampowered\.com\/app\/(\d+)\/[^"]*)"[\s\S]*?class="search_capsule"><img src="([^"]+)"[\s\S]*?<span class="title">([\s\S]*?)<\/span>[\s\S]*?<div class="search_released[^"]*">([\s\S]*?)<\/div>[\s\S]*?<div class="discount_final_price">([\s\S]*?)<\/div>[\s\S]*?<\/a>/g)];
-		steamGames = rows.map(([, url, id, image, title, released, price]) => ({
-			id,
-			title: decode(title),
-			url: url.split('?')[0],
-			image,
-			description: released ? `Lanzado: ${decode(released)}` : '',
-			price: decode(price),
-			genre: 'Steam',
-			platform: 'PC',
-			source: 'Steam' as const,
+		steamGames = await Promise.all(rows.map(async ([, url, id, image, title, released, price]) => {
+			let detail: any = null;
+			try {
+				const detailsResponse = await fetch(`https://store.steampowered.com/api/appdetails?appids=${id}&l=spanish&cc=US`, {
+					signal: AbortSignal.timeout(5000),
+				});
+				if (detailsResponse.ok) {
+					const payload = await detailsResponse.json();
+					if (payload[id]?.success) detail = payload[id].data;
+				}
+			} catch (error) {
+				console.warn(`No se pudieron consultar los detalles de Steam para ${id}:`, error);
+			}
+			return {
+				id,
+				title: decode(detail?.name || title),
+				url: url.split('?')[0],
+				image: detail?.header_image || image,
+				description: detail?.short_description
+					? decode(detail.short_description)
+					: released ? `Lanzado: ${decode(released)}` : '',
+				price: detail?.is_free
+					? 'Gratis'
+					: detail?.price_overview?.final_formatted || decode(price) || 'Consultar precio',
+				genre: detail?.genres?.[0]?.description || 'Steam',
+				platform: detail?.platforms
+					? Object.entries(detail.platforms).filter(([, available]) => available).map(([platform]) => platform).join(' · ')
+					: 'PC',
+				source: 'Steam' as const,
+			};
 		}));
 	}
 } catch (error) {
@@ -147,9 +167,9 @@ games = [...games, ...steamGames];
 									{game.platform && <span class="game-tag platform">{game.platform}</span>}
 								</div>
 								<h3>{game.title}</h3>
-								{game.description && <p>{game.description}</p>}
+								<p class="game-description">{game.description || 'Explora este proyecto de 549.GameStudio.'}</p>
 								<div class="game-footer">
-									<span>{game.price || 'Gratis'}</span><b>Ver proyecto <span aria-hidden="true">→</span></b>
+									<span>{game.price || (game.source === 'Steam' ? 'Consultar precio' : 'Gratis')}</span><b>Ver proyecto <span aria-hidden="true">→</span></b>
 								</div>
 							</div>
 						</a>
@@ -179,12 +199,12 @@ games = [...games, ...steamGames];
 		.profile-link{display:inline-flex;align-items:center;gap:12px;border:1px solid #14a800;border-radius:999px;background:#14a800;padding:12px 17px;color:white;font-size:12px;font-weight:700;text-decoration:none;transition:background .16s,transform .16s}.profile-link:hover{transform:translateY(-1px);background:#108e00}.profile-link span{font-size:15px}
 		.projects-section{padding:6px 0 30px}.section-heading{display:flex;align-items:end;justify-content:space-between;margin-bottom:17px}.section-kicker{font-size:9px}.section-heading h2{margin:7px 0 0;color:#203128;font-size:24px;letter-spacing:-.7px}.project-count{color:#758178;font:11px 'DM Mono',monospace}
 		.game-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
-		.game-card{min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:14px;background:#fff;color:inherit;text-decoration:none;transition:transform .18s,border-color .18s,box-shadow .18s}.game-card:hover{transform:translateY(-3px);border-color:#b8dcb2;box-shadow:0 12px 28px #173b2912}
+		.game-card{min-width:0;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--line);border-radius:14px;background:#fff;color:inherit;text-decoration:none;transition:transform .18s,border-color .18s,box-shadow .18s}.game-card:hover{transform:translateY(-3px);border-color:#b8dcb2;box-shadow:0 12px 28px #173b2912}
 		.cover{position:relative;aspect-ratio:1.5;background:#f1f5f1}.cover img{display:block;width:100%;height:100%;object-fit:cover}.open-game{position:absolute;right:11px;bottom:11px;display:grid;width:30px;height:30px;place-items:center;border:1px solid #ffffff70;border-radius:50%;background:#12251ad9;color:white;font-size:16px}
 		.cover-placeholder{display:grid;width:100%;height:100%;place-content:center;gap:3px;background:linear-gradient(135deg,#eaf6e7,#f5f8f5);color:#173b29;font-family:'Princess Sofia',cursive;font-size:32px;text-align:center}.cover-placeholder span{color:var(--green)}
-		.game-info{padding:15px 16px 14px}.game-tags{display:flex;flex-wrap:wrap;gap:6px;min-height:22px}.game-tag{border-radius:99px;background:#eff8ed;padding:4px 8px;color:#21851a;font-size:9px;font-weight:600}.game-tag.platform{background:#f1f4f6;color:#536878}
-		.game-info h3{margin:10px 0 6px;color:#203128;font-size:16px;line-height:1.35;letter-spacing:-.2px}.game-info>p{display:-webkit-box;min-height:38px;margin:0;overflow:hidden;color:#718076;font-size:11px;line-height:1.6;-webkit-box-orient:vertical;-webkit-line-clamp:2}
-		.game-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;border-top:1px solid #edf1ed;padding-top:12px;color:#617067;font-size:10px}.game-footer>b{color:#16850e;font-size:10px}.game-footer>b span{margin-left:7px;font-size:15px}
+		.game-info{display:flex;flex:1;flex-direction:column;padding:15px 16px 14px}.game-tags{display:flex;flex-wrap:wrap;gap:6px;min-height:22px}.game-tag{border-radius:99px;background:#eff8ed;padding:4px 8px;color:#21851a;font-size:9px;font-weight:600}.game-tag.platform{background:#f1f4f6;color:#536878}
+		.game-info h3{min-height:43px;margin:10px 0 6px;color:#203128;font-size:16px;line-height:1.35;letter-spacing:-.2px}.game-description{display:-webkit-box;min-height:38px;margin:0;overflow:hidden;color:#718076;font-size:11px;line-height:1.6;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+		.game-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:auto;border-top:1px solid #edf1ed;padding-top:12px;color:#617067;font-size:10px}.game-footer>b{color:#16850e;font-size:10px}.game-footer>b span{margin-left:7px;font-size:15px}
 		.unavailable{display:grid;justify-items:center;border:1px dashed #dce7dc;border-radius:14px;padding:48px 20px;text-align:center}.unavailable-icon{display:grid;width:42px;height:42px;place-items:center;border-radius:50%;background:#eff8ed;color:#21851a;font-size:20px}.unavailable h3{margin:13px 0 6px;font-size:17px}.unavailable p{max-width:450px;margin:0 0 18px;color:var(--muted);font-size:12px;line-height:1.6}
 		.steam-profile-link{display:inline-flex;align-items:center;gap:8px;margin-left:8px;border:1px solid #dce3e9;border-radius:999px;background:#fff;padding:11px 16px;color:#34495b;font-size:12px;font-weight:700;text-decoration:none}.steam-profile-link:hover{border-color:#aebdc8;background:#f7f9fb}.steam-profile-link span{font-size:15px}
 		footer{display:flex;justify-content:space-between;border-top:1px solid var(--line);padding-top:18px;color:#859087;font-size:10px}footer a{color:#526b57;text-decoration:none}footer a:hover{color:var(--green)}

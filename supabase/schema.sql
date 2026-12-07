@@ -45,6 +45,12 @@ alter table public.marketplace_profiles
 alter table public.marketplace_profiles
   add constraint marketplace_profiles_account_type_check
   check (account_type in ('client', 'freelancer'));
+update public.marketplace_profiles mp
+set account_type = 'client'
+from auth.users u
+where u.id = mp.user_id
+  and lower(coalesce(u.email, '')) <> 'hbiblia@gmail.com'
+  and mp.account_type = 'freelancer';
 insert into public.marketplace_profiles (user_id)
 select id from auth.users
 on conflict (user_id) do nothing;
@@ -76,6 +82,10 @@ begin
   end if;
   if p_account_type not in ('client', 'freelancer') then
     raise exception 'Tipo de cuenta no válido';
+  end if;
+  if p_account_type = 'freelancer'
+    and lower(coalesce(auth.jwt()->>'email', '')) <> 'hbiblia@gmail.com' then
+    raise exception 'El modo freelance está reservado para la cuenta autorizada';
   end if;
   insert into public.marketplace_profiles (user_id, account_type)
   values (v_user_id, p_account_type)

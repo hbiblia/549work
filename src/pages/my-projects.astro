@@ -7,6 +7,10 @@ import Layout from '../layouts/Layout.astro';
 		<section class="heading"><div class="eyebrow">PANEL DEL CLIENTE</div><h1>Mis proyectos</h1><p>Revisa el estado de tus pedidos y confirma el pago inicial para comenzar el trabajo.</p></section>
 		<div class="notice" id="status" aria-live="polite">Cargando tu cuenta…</div>
 		<div class="mode-notice" id="mode-notice" hidden></div>
+		<nav class="project-tabs" id="project-tabs" hidden>
+			<a id="active-tab" href="/my-projects">Proyectos activos</a>
+			<a id="history-tab" href="/my-projects?view=history">Historial</a>
+		</nav>
 		<div id="project-list" class="list"></div>
 		<button class="sign-in" id="sign-in" hidden>Continuar con Google</button>
 	</main>
@@ -66,8 +70,16 @@ import Layout from '../layouts/Layout.astro';
 			if(error){status.textContent=error.message;return;}
 			if(!data?.length){status.textContent='Todavía no tienes proyectos.';return;}
 			dataProjectCache=data;
-			status.textContent=`Tienes ${data.length} ${data.length===1?'proyecto':'proyectos'} vinculados a tu cuenta.`;
-			list.innerHTML=data.map(project=>{
+			const historyMode=new URLSearchParams(window.location.search).get('view')==='history';
+			const historyStatuses=['completed','cancelled','closed'];
+			const projects=data.filter((project:any)=>historyMode?historyStatuses.includes(project.status):!historyStatuses.includes(project.status));
+			const tabs=document.querySelector<HTMLElement>('#project-tabs')!;
+			tabs.hidden=false;
+			document.querySelector<HTMLElement>('#active-tab')!.classList.toggle('selected',!historyMode);
+			document.querySelector<HTMLElement>('#history-tab')!.classList.toggle('selected',historyMode);
+			if(!projects.length){status.textContent=historyMode?'Todavía no tienes proyectos en el historial.':'No tienes proyectos activos.';list.innerHTML='';return;}
+			status.textContent=`${historyMode?'En tu historial':'Proyectos activos'}: ${projects.length}.`;
+			list.innerHTML=projects.map((project:any)=>{
 				const awaiting=project.status==='awaiting_payment'&&project.payment_status==='pending';
 				const stages=['Publicado','Aceptado','En trabajo','Completado'];
 				const stateIndex=project.status==='completed'?3:project.status==='in_progress'?2:awaiting?1:0;
@@ -83,7 +95,7 @@ import Layout from '../layouts/Layout.astro';
 				const conversation=conversationAvailable?`<section class="conversation" data-conversation="${safe(project.id)}"><div class="conversation-heading"><div><h3>Conversación del proyecto</h3><p>Chat privado entre el cliente y 549Work</p></div><span>● Privada</span></div><div class="chat-messages" data-messages>${messageList.length?messageList.map((message:any)=>renderMessage(message,project)).join(''):'<p class="chat-empty">Aún no hay mensajes. Puedes iniciar la conversación aquí.</p>'}</div>${canSend?`<form class="chat-form" data-chat-form="${safe(project.id)}"><textarea name="body" rows="2" maxlength="3000" required placeholder="Escribe un mensaje para el cliente…"></textarea><button type="submit">Enviar <span>↗</span></button><p class="chat-error" aria-live="polite"></p></form>`:'<p class="chat-closed">El proyecto está completado. La conversación quedó archivada.</p>'}</section>`:'';
 				return `<article class="project"><div class="top"><span>${safe(project.category)}${project.owner_id===user?.id?' · Cliente':' · Profesional asignado'}</span><b class="${awaiting?'pending':''}">${safe(state)}</b></div><h2>${safe(project.title)}</h2><p>Presupuesto total: <strong>${safe(money(Number(project.budget),project.currency))}</strong></p>${progress}${notifications}${payment}${editButton}${conversation}</article>`;
 			}).join('');
-			for(const project of data.filter((item:any)=>!!item.assigned_professional_id&&['awaiting_payment','in_progress'].includes(item.status))){
+			for(const project of projects.filter((item:any)=>!!item.assigned_professional_id&&['awaiting_payment','in_progress'].includes(item.status))){
 				const channel=supabase.channel(`project-messages-${project.id}-${user.id}`).on('postgres_changes',{event:'INSERT',schema:'public',table:'project_messages',filter:`project_id=eq.${project.id}`},payload=>{
 					const container=list.querySelector<HTMLElement>(`[data-conversation="${project.id}"] [data-messages]`);
 					if(!container)return;
@@ -220,6 +232,11 @@ import Layout from '../layouts/Layout.astro';
 		#project-list .chat-error{grid-column:1/-1;margin:0;color:#b42318;font-size:10px}
 		#project-list .chat-closed{margin:0;border-top:1px solid #e8eee8;padding:11px 14px;color:#7b877e;font-size:10px}
 		.page header>a:nth-child(2){margin-left:auto;margin-right:18px;color:#21851a;font-size:12px;text-decoration:none}
+		.project-tabs{display:flex;gap:8px;margin:17px 0 4px;border-bottom:1px solid #e7ece7}
+		.project-tabs[hidden]{display:none}
+		.project-tabs a{position:relative;padding:10px 13px;color:#718076;font-size:12px;font-weight:600;text-decoration:none}
+		.project-tabs a.selected{color:#16850e}
+		.project-tabs a.selected:after{position:absolute;right:10px;bottom:-1px;left:10px;height:2px;background:#14a800;content:""}
 		.mode-notice{margin:10px 0;border:1px solid #dcebd8;border-radius:9px;background:#f4faf2;padding:12px 14px;color:#526157;font-size:11px;line-height:1.6}
 		.mode-notice a{color:#16850e;font-weight:700;text-decoration:none}
 		.mode-notice[hidden]{display:none}

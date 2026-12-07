@@ -14,6 +14,14 @@ import Layout from '../layouts/Layout.astro';
 		</section>
 		<div class="account-card">
 			<div id="loading" class="loading">Comprobando tu sesión…</div>
+			<section class="projects-shortcut" id="projects-shortcut" hidden>
+				<div><strong>Mis proyectos</strong><p>Consulta el estado, los pagos y las conversaciones de tus proyectos.</p></div>
+				<a href="/my-projects">Ver mis proyectos <span>→</span></a>
+			</section>
+			<section class="projects-shortcut history-shortcut" id="history-shortcut" hidden>
+				<div><strong>Historial</strong><p>Consulta proyectos completados, cancelados o cerrados.</p></div>
+				<a href="/my-projects?view=history">Ver historial <span>→</span></a>
+			</section>
 			<div id="login-panel" hidden>
 				<h2>Inicia sesión para cambiar tu modo</h2>
 				<p>Usa la misma cuenta con la que publicaste tus proyectos.</p>
@@ -23,7 +31,7 @@ import Layout from '../layouts/Layout.astro';
 			<form id="mode-form" hidden>
 				<fieldset>
 					<legend>Tipo de cuenta</legend>
-					<label class="mode-option">
+					<label class="mode-option" id="freelancer-option">
 						<input type="radio" name="account_type" value="client" />
 						<span class="mode-icon">⌂</span>
 						<span class="mode-copy"><strong>Cliente</strong><small>Puedo publicar y administrar pedidos.</small></span>
@@ -50,6 +58,7 @@ import Layout from '../layouts/Layout.astro';
 		const loginPanel=$('#login-panel');
 		const form=$('#mode-form') as HTMLFormElement;
 		let user:User|null=null;
+		const freelanceEligible=(email:string|undefined)=>email?.trim().toLowerCase()==='hbiblia@gmail.com';
 		const showMode=async()=>{
 			if(!supabase){loading.textContent='No se pudo conectar con el servicio.';return;}
 			const {data:sessionData}=await supabase.auth.getSession();
@@ -57,10 +66,14 @@ import Layout from '../layouts/Layout.astro';
 			loading.hidden=true;
 			loginPanel.hidden=!!user;
 			form.hidden=!user;
+			$('#projects-shortcut').hidden=!user;
+			$('#history-shortcut').hidden=!user;
 			if(!user)return;
 			const {data,error}=await supabase.from('marketplace_profiles').select('account_type').eq('user_id',user.id).maybeSingle();
 			if(error){$('#save-message').textContent=error.message;return;}
-			const mode=data?.account_type??'client';
+			const canFreelance=freelanceEligible(user.email);
+			$('#freelancer-option').hidden=!canFreelance;
+			const mode=data?.account_type==='freelancer'&&canFreelance?'freelancer':'client';
 			(form.elements.namedItem('account_type') as RadioNodeList).value=mode;
 			$('#mode-notice').textContent=mode==='freelancer'
 				?'Tus pedidos ya publicados seguirán visibles. Para administrarlos o publicar nuevos, vuelve a modo Cliente.'
@@ -74,6 +87,11 @@ import Layout from '../layouts/Layout.astro';
 		form.addEventListener('change',event=>{
 			if((event.target as HTMLInputElement).name!=='account_type')return;
 			const mode=(form.elements.namedItem('account_type') as RadioNodeList).value;
+			if(mode==='freelancer'&&!freelanceEligible(user?.email)){
+				(form.elements.namedItem('account_type') as RadioNodeList).value='client';
+				$('#save-message').textContent='El modo freelance está reservado para la cuenta autorizada.';
+				return;
+			}
 			$('#mode-notice').textContent=mode==='freelancer'
 				?'Tus pedidos ya publicados seguirán visibles. No podrás publicar ni editar pedidos hasta volver a modo Cliente.'
 				:'En modo Cliente puedes publicar y editar pedidos.';
@@ -84,6 +102,10 @@ import Layout from '../layouts/Layout.astro';
 			const button=form.querySelector<HTMLButtonElement>('button[type=submit]')!;
 			const message=$('#save-message');
 			const mode=(form.elements.namedItem('account_type') as RadioNodeList).value;
+			if(mode==='freelancer'&&!freelanceEligible(user.email)){
+				message.textContent='El modo freelance está reservado para la cuenta autorizada.';
+				message.className='save-message error';return;
+			}
 			button.disabled=true;button.textContent='Guardando…';message.textContent='';
 			const {error}=await supabase.rpc('set_my_account_type',{p_account_type:mode});
 			button.disabled=false;button.textContent='Guardar modo';
@@ -101,6 +123,7 @@ import Layout from '../layouts/Layout.astro';
 		.back-link{color:#59685e;font-size:13px;text-decoration:none}.back-link:hover{color:var(--green)}
 		.intro{padding:42px 0 22px}.eyebrow{color:#64736a;font:10px monospace;letter-spacing:1px}.intro h1{margin:12px 0 8px;color:#193728;font-size:34px;letter-spacing:-1px}.intro p{margin:0;color:var(--muted);font-size:14px;line-height:1.6}
 		.account-card{border:1px solid var(--line);border-radius:15px;background:white;padding:28px;box-shadow:0 6px 22px #173b2908}.loading{color:var(--muted);font-size:13px}
+		.projects-shortcut{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-bottom:24px;border:1px solid #dcebd8;border-radius:11px;background:#f6fbf4;padding:16px 18px}.projects-shortcut strong{color:#263d2c;font-size:14px}.projects-shortcut p{margin:5px 0 0;color:#718076;font-size:11px;line-height:1.5}.projects-shortcut a{flex:none;border-radius:99px;background:#14a800;padding:11px 15px;color:#fff;font-size:11px;font-weight:700;text-decoration:none}.projects-shortcut a:hover{background:#108e00}.projects-shortcut a span{margin-left:8px}
 		fieldset{display:grid;gap:12px;margin:0;border:0;padding:0}legend{margin-bottom:13px;font-size:14px;font-weight:700}
 		.mode-option{display:flex;align-items:center;gap:13px;border:1px solid #e3eae4;border-radius:11px;padding:16px;cursor:pointer;transition:.15s}
 		.mode-option:has(input:checked){border-color:#70c466;background:#f5fbf3;box-shadow:0 0 0 3px #14a80012}
@@ -112,6 +135,6 @@ import Layout from '../layouts/Layout.astro';
 		#login-panel h2{margin:0 0 8px;font-size:19px}#login-panel>p{color:var(--muted);font-size:12px}
 		.save-message{font-size:12px;line-height:1.6}.success{color:#16850d}.error{color:#b42318}
 		[hidden]{display:none!important}
-		@media(max-width:600px){.account-page{padding:0 15px 45px}.topbar{height:68px}.brand{font-size:16px}.brand img{width:42px;height:42px}.intro{padding:30px 0 18px}.intro h1{font-size:28px}.intro p{font-size:13px}.account-card{padding:20px 16px}.mode-option{padding:13px;gap:10px}}
+		@media(max-width:600px){.account-page{padding:0 15px 45px}.topbar{height:68px}.brand{font-size:16px}.brand img{width:42px;height:42px}.intro{padding:30px 0 18px}.intro h1{font-size:28px}.intro p{font-size:13px}.account-card{padding:20px 16px}.mode-option{padding:13px;gap:10px}.projects-shortcut{align-items:stretch;flex-direction:column}.projects-shortcut a{text-align:center}}
 	</style>
 </Layout>

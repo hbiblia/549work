@@ -31,19 +31,6 @@ import Layout from '../layouts/Layout.astro';
 		</main>
 		<footer><a href="/" class="brand"><img class="brand-logo small" src="/brand-logo.png" alt="549 Game Studio" /><span>549<span class="green">work</span></span></a><span>Un espacio para buenas ideas y trabajo independiente.</span><span>© 549Work</span></footer>
 	</div>
-	<div class="modal detail-modal" id="detail-modal" hidden>
-		<div class="veil" data-close-detail></div><section class="dialog detail-dialog" role="dialog" aria-modal="true" aria-labelledby="detail-title">
-			<button class="close" aria-label="Cerrar" data-close-detail>×</button>
-			<div class="eyebrow"><span></span> DETALLES DEL PROYECTO</div>
-			<div id="detail-content"></div>
-		</section>
-	</div>
-	<div class="modal lightbox" id="image-modal" hidden>
-		<div class="veil" data-close-image></div><section class="image-dialog" role="dialog" aria-modal="true" aria-label="Vista previa de imagen">
-			<button class="close" aria-label="Cerrar imagen" data-close-image>×</button>
-			<img id="preview-image" alt="" /><p id="preview-caption"></p>
-		</section>
-	</div>
 	<script>
 		import { createClient, type User } from '@supabase/supabase-js';
 		const url = import.meta.env.PUBLIC_SUPABASE_URL;
@@ -54,12 +41,8 @@ import Layout from '../layouts/Layout.astro';
 		const list = $('#project-list');
 		const empty = $('#empty');
 		const count = $('#project-count');
-		const detailModal = $('#detail-modal');
-		const imageModal = $('#image-modal');
-		const detailContent = $('#detail-content');
 		const paymentBanner = $('#payment-banner');
 		let currentUser: User | null = null;
-		let isAdmin = false;
 		let pointBalance: number | null = null;
 		let allProjects: Project[] = [];
 		const safe = (value:unknown) => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
@@ -86,28 +69,11 @@ import Layout from '../layouts/Layout.astro';
 				const attachmentCount=p.project_attachments?.length??0;
 				const summary=p.description.replace(/\s+/g,' ').trim();
 				const excerpt=summary.length>190?`${summary.slice(0,187).trimEnd()}…`:summary;
-				return `<article class="project-card"><div class="card-meta"><span class="tag">${safe(p.category)}</span><time>${safe(published(p.created_at))}</time></div><h3>${safe(p.title)}</h3><p class="description">${safe(excerpt)}</p><div class="card-bottom"><span class="card-attachments">${attachmentCount?`▧ ${attachmentCount} archivo${attachmentCount===1?'':'s'} de referencia`:'Ver información del proyecto'}</span><strong>${safe(money(p.budget,p.currency))}</strong></div><button class="details-button" type="button" data-details="${safe(p.id)}">Ver detalles <span>→</span></button></article>`;
+				return `<article class="project-card"><div class="card-meta"><span class="tag">${safe(p.category)}</span><time>${safe(published(p.created_at))}</time></div><h3>${safe(p.title)}</h3><p class="description">${safe(excerpt)}</p><div class="card-bottom"><span class="card-attachments">${attachmentCount?`▧ ${attachmentCount} archivo${attachmentCount===1?'':'s'} de referencia`:'Proyecto disponible'}</span><strong>${safe(money(p.budget,p.currency))}</strong></div><a class="details-link" href="/project?id=${encodeURIComponent(p.id)}">Ver proyecto <span>→</span></a></article>`;
 			}).join('');
 			empty.hidden = projects.length > 0;
 			list.hidden = projects.length === 0;
 		};
-		const openDetails=(projectId:string)=>{
-			const project=allProjects.find(item=>item.id===projectId);
-			if(!project||!supabase)return;
-			const attachments=project.project_attachments??[];
-			const files=attachments.map(file=>{
-				const {data}=supabase!.storage.from('project-attachments').getPublicUrl(file.storage_path);
-				const url=safe(data.publicUrl);
-				const isImage=file.content_type?.startsWith('image/');
-				return isImage
-					? `<button class="attachment-image" data-preview="${url}" data-caption="${safe(file.file_name)}" aria-label="Ver ${safe(file.file_name)}"><img src="${url}" alt="${safe(file.file_name)}" loading="lazy" /><span>${safe(file.file_name)}</span></button>`
-					: `<a class="attachment-file" href="${url}" target="_blank" rel="noopener noreferrer">↗ ${safe(file.file_name)}</a>`;
-			}).join('');
-			detailContent.innerHTML=`<div class="detail-meta"><span class="tag">${safe(project.category)}</span><span>${safe(published(project.created_at))}</span></div><h2 id="detail-title">${safe(project.title)}</h2><div class="detail-budget"><small>Presupuesto ofrecido</small><strong>${safe(money(project.budget,project.currency))}</strong></div><h3>Descripción del proyecto</h3><p class="full-description">${safe(project.description)}</p>${files?`<h3>Archivos de referencia</h3><div class="detail-files">${files}</div>`:''}<div class="detail-action" ${isAdmin?'':'hidden'}><label>Anticipo<select id="accept-percent"><option value="50">50% del presupuesto</option><option value="100">100% del presupuesto</option></select></label><button class="accept-button" data-accept="${safe(project.id)}">Aceptar trabajo</button></div>${!currentUser?'<p class="login-hint">Inicia sesión con la cuenta administradora para aceptar este trabajo.</p>':!isAdmin?'<p class="login-hint">La aceptación de trabajos está disponible únicamente para el administrador.</p>':''}<p class="detail-status" id="detail-status" aria-live="polite"></p>`;
-			detailModal.hidden=false;
-			document.body.classList.add('modal-open');
-		};
-		const closeDetails=()=>{detailModal.hidden=true;imageModal.hidden=true;document.body.classList.remove('modal-open');};
 		const loadProjects = async () => {
 			if (!supabase) {
 				count.textContent = 'Configuración requerida';
@@ -119,36 +85,7 @@ import Layout from '../layouts/Layout.astro';
 			allProjects = (data ?? []) as Project[];
 			renderProjects();
 		};
-		document.querySelectorAll('[data-close-detail]').forEach(el=>el.addEventListener('click',closeDetails));
-		document.querySelectorAll('[data-close-image]').forEach(el=>el.addEventListener('click',()=>{imageModal.hidden=true;}));
-		document.addEventListener('keydown',event=>{if(event.key==='Escape'){if(!imageModal.hidden)imageModal.hidden=true;else closeDetails();}});
 		$('#query').addEventListener('input',renderProjects);
-		list.addEventListener('click',event=>{
-			const button=(event.target as HTMLElement).closest<HTMLButtonElement>('[data-details]');
-			if(button?.dataset.details)openDetails(button.dataset.details);
-		});
-		detailContent.addEventListener('click',async event=>{
-			const target=event.target as HTMLElement;
-			const imageButton=target.closest<HTMLButtonElement>('[data-preview]');
-			if(imageButton?.dataset.preview){
-				($('#preview-image') as HTMLImageElement).src=imageButton.dataset.preview;
-				($('#preview-image') as HTMLImageElement).alt=imageButton.dataset.caption??'Imagen del proyecto';
-				$('#preview-caption').textContent=imageButton.dataset.caption??'';
-				imageModal.hidden=false;return;
-			}
-			const accept=target.closest<HTMLButtonElement>('[data-accept]');
-			if(!accept)return;
-			const status=$('#detail-status');
-			if(!supabase||!currentUser||!isAdmin){status.textContent='Inicia sesión con tu cuenta administradora para aceptar este trabajo.';status.className='detail-status error';return;}
-			accept.disabled=true;accept.textContent='Procesando…';status.textContent='';
-			const percent=Number(($('#accept-percent') as HTMLSelectElement).value);
-			const {data,error}=await supabase.rpc('admin_take_project',{p_project_id:accept.dataset.accept,p_initial_payment_percent:percent});
-			if(error){accept.disabled=false;accept.textContent='Reintentar';status.textContent=error.message;status.className='detail-status error';return;}
-			status.textContent=`Trabajo aceptado. El cliente recibió una notificación en “Mis proyectos”. Anticipo solicitado: ${data?.[0]?.out_payment_amount??''} ${data?.[0]?.out_currency??''}.`;
-			status.className='detail-status success';
-			accept.textContent='Trabajo aceptado';
-			await loadProjects();
-		});
 		$('#category-filter').addEventListener('change',renderProjects);
 		$('#budget-min').addEventListener('input',renderProjects);
 		$('#budget-max').addEventListener('input',renderProjects);
@@ -171,15 +108,8 @@ import Layout from '../layouts/Layout.astro';
 			$('#points-badge').hidden = !user;
 			if(user) {
 				void refreshPoints();
-				void supabase?.from('marketplace_profiles').select('role').eq('user_id',user.id).maybeSingle().then(({data})=>{
-					isAdmin=data?.role==='admin';
-					if(!detailModal.hidden){
-						const action=detailContent.querySelector<HTMLElement>('.detail-action');if(action)action.hidden=!isAdmin;
-						const hint=detailContent.querySelector<HTMLElement>('.login-hint');if(hint)hint.hidden=isAdmin;
-					}
-				});
 			}
-			else { pointBalance=null; isAdmin=false; }
+			else { pointBalance=null; }
 		};
 		$('#account').addEventListener('click',async()=>{if(supabase) await supabase.auth.signOut();setUser(null);});
 		if(supabase){
@@ -245,9 +175,9 @@ import Layout from '../layouts/Layout.astro';
 		#project-list .card-bottom{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:17px;padding-top:13px;border-top:1px solid #edf1ed}
 		#project-list .card-attachments{color:#718076;font-size:10px}
 		#project-list .card-bottom strong{color:#16880d;font-size:16px;white-space:nowrap}
-		#project-list .details-button{display:flex;width:100%;align-items:center;justify-content:space-between;margin-top:13px;border:0;border-radius:8px;background:#f2f9f0;padding:11px 13px;color:#16850e;font:600 12px 'DM Sans',sans-serif;text-align:left;cursor:pointer}
-		#project-list .details-button:hover{background:#e8f5e5}
-		#project-list .details-button span{font-size:17px}
+		#project-list .details-link{display:flex;width:100%;align-items:center;justify-content:space-between;margin-top:13px;border-radius:8px;background:#f2f9f0;padding:11px 13px;color:#16850e;font:600 12px 'DM Sans',sans-serif;text-align:left;text-decoration:none}
+		#project-list .details-link:hover{background:#e8f5e5}
+		#project-list .details-link span{font-size:17px}
 		#detail-content .detail-meta{display:flex;align-items:center;gap:12px;margin-top:18px;color:#7a877e;font-size:11px}
 		#detail-content .tag{display:inline-block;border-radius:99px;background:#eff8ed;padding:6px 10px;color:#21851a;font-size:10px;font-weight:600}
 		#detail-content h2{margin:13px 30px 16px 0;color:#193728;font-size:28px;line-height:1.25;letter-spacing:-.7px}

@@ -1,0 +1,159 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+<Layout title="Proyecto — 549Work">
+	<main class="project-page">
+		<header class="topbar">
+			<a class="brand" href="/"><img src="/brand-logo.png" alt="549 Game Studio" /><span>549<span class="green">work</span></span></a>
+			<a href="/" class="back-link">← Volver al tablón</a>
+		</header>
+		<div id="state" class="state" aria-live="polite">Cargando proyecto…</div>
+		<article id="project" class="project-layout" hidden>
+			<section class="project-main">
+				<div class="project-meta"><span class="category" id="category"></span><span id="published"></span></div>
+				<h1 id="title"></h1>
+				<h2>Descripción del proyecto</h2>
+				<p class="description" id="description"></p>
+				<section class="attachments-section" id="attachments-section" hidden>
+					<h2>Archivos de referencia</h2>
+					<div id="attachments" class="attachments"></div>
+				</section>
+			</section>
+			<aside class="project-side">
+				<div class="budget-card"><small>Presupuesto ofrecido</small><strong id="budget"></strong><span>Precio fijo · USD</span></div>
+				<div class="accept-card" id="accept-card" hidden>
+					<h2>¿Aceptas este trabajo?</h2>
+					<p>Al aceptar, el cliente recibirá una notificación y podrá pagar el anticipo para iniciar el proyecto.</p>
+					<label>Pago inicial
+						<select id="percent"><option value="50">50% del presupuesto</option><option value="100">100% del presupuesto</option></select>
+					</label>
+					<button class="accept-button" id="accept">Aceptar trabajo</button>
+					<p id="accept-message" class="accept-message" aria-live="polite"></p>
+				</div>
+				<div class="login-card" id="login-card" hidden>
+					<h2>¿Quieres tomar este trabajo?</h2>
+					<p>Inicia sesión con la cuenta administradora para aceptar el proyecto.</p>
+					<button class="login-button" id="sign-in">Iniciar sesión</button>
+				</div>
+				<div class="admin-note" id="admin-note" hidden>La aceptación de trabajos está disponible únicamente para el administrador.</div>
+			</aside>
+		</article>
+	</main>
+	<div class="image-modal" id="image-modal" hidden>
+		<button class="image-close" id="close-image" aria-label="Cerrar imagen">×</button>
+		<img id="preview" alt="" />
+		<p id="caption"></p>
+	</div>
+	<script>
+		import { createClient, type User } from '@supabase/supabase-js';
+		const url=import.meta.env.PUBLIC_SUPABASE_URL;
+		const key=import.meta.env.PUBLIC_SUPABASE_ANON_KEY;
+		const supabase=url&&key?createClient(url,key):null;
+		const $=<T extends Element>(selector:string)=>document.querySelector<T>(selector)!;
+		const safe=(value:unknown)=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]!));
+		const state=$('#state');
+		const projectContainer=$('#project');
+		const acceptCard=$('#accept-card');
+		const loginCard=$('#login-card');
+		const adminNote=$('#admin-note');
+		const imageModal=$('#image-modal');
+		let currentUser:User|null=null;
+		let projectId='';
+		const money=(amount:number,currency:string)=>{try{return new Intl.NumberFormat('es',{style:'currency',currency,maximumFractionDigits:2}).format(amount)}catch{return `${currency} ${amount}`}};
+		const published=(date:string)=>{
+			const hours=Math.max(0,Math.floor((Date.now()-new Date(date).getTime())/3600000));
+			if(hours<1)return 'Publicado hace unos minutos';
+			if(hours<24)return `Publicado hace ${hours} h`;
+			const days=Math.floor(hours/24);
+			return days===1?'Publicado ayer':`Publicado hace ${days} días`;
+		};
+		async function loadProject(){
+			projectId=new URLSearchParams(window.location.search).get('id')??'';
+			if(!projectId||!supabase){state.textContent=projectId?'No se pudo conectar con el tablón.':'No se indicó qué proyecto quieres ver.';return;}
+			const {data,error}=await supabase.from('projects').select('id,title,category,description,budget,currency,status,created_at,project_attachments(storage_path,file_name,content_type)').eq('id',projectId).eq('status','open').maybeSingle();
+			if(error||!data){state.textContent='Este proyecto ya no está disponible o fue aceptado por otra persona.';return;}
+			$('#category').textContent=data.category;
+			$('#published').textContent=published(data.created_at);
+			$('#title').textContent=data.title;
+			$('#description').textContent=data.description;
+			$('#budget').textContent=money(Number(data.budget),data.currency);
+			const attachments=data.project_attachments??[];
+			if(attachments.length){
+				$('#attachments-section').hidden=false;
+				$('#attachments').innerHTML=attachments.map((file:any)=>{
+					const {data:publicFile}=supabase!.storage.from('project-attachments').getPublicUrl(file.storage_path);
+					const src=safe(publicFile.publicUrl);
+					return file.content_type?.startsWith('image/')
+						? `<button class="attachment-image" data-preview="${src}" data-caption="${safe(file.file_name)}"><img src="${src}" alt="${safe(file.file_name)}" loading="lazy" /><span>${safe(file.file_name)}</span></button>`
+						: `<a class="attachment-file" href="${src}" target="_blank" rel="noopener noreferrer">↗ ${safe(file.file_name)}</a>`;
+				}).join('');
+			}
+			projectContainer.hidden=false;
+			state.hidden=true;
+		}
+		async function updateRole(){
+			if(!supabase)return;
+			acceptCard.hidden=true;loginCard.hidden=true;adminNote.hidden=true;
+			const {data:sessionData}=await supabase.auth.getSession();
+			currentUser=sessionData.session?.user??null;
+			if(!currentUser){loginCard.hidden=false;return;}
+			const {data}=await supabase.from('marketplace_profiles').select('role').eq('user_id',currentUser.id).maybeSingle();
+			if(data?.role==='admin')acceptCard.hidden=false;
+			else adminNote.hidden=false;
+		}
+		$('#sign-in').addEventListener('click',async()=>{
+			if(!supabase)return;
+			const {error}=await supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo:window.location.href}});
+			if(error)state.textContent=error.message;
+		});
+		$('#accept').addEventListener('click',async()=>{
+			const button=$('#accept') as HTMLButtonElement;
+			const message=$('#accept-message');
+			if(!supabase||!currentUser)return;
+			button.disabled=true;button.textContent='Procesando…';message.textContent='';
+			const {data,error}=await supabase.rpc('admin_take_project',{
+				p_project_id:projectId,
+				p_initial_payment_percent:Number(($('#percent') as HTMLSelectElement).value),
+			});
+			if(error){button.disabled=false;button.textContent='Reintentar';message.textContent=error.message;message.className='accept-message error';return;}
+			message.textContent=`Trabajo aceptado. El cliente recibirá una notificación en Mis proyectos. Anticipo: ${money(Number(data?.[0]?.out_payment_amount),data?.[0]?.out_currency??'USD')}.`;
+			message.className='accept-message success';
+			button.textContent='Trabajo aceptado';
+			window.setTimeout(()=>window.location.assign('/'),1800);
+		});
+		$('#attachments').addEventListener('click',event=>{
+			const button=(event.target as HTMLElement).closest<HTMLButtonElement>('[data-preview]');
+			if(!button?.dataset.preview)return;
+			const image=$('#preview') as HTMLImageElement;
+			image.src=button.dataset.preview;
+			image.alt=button.dataset.caption??'Imagen adjunta';
+			$('#caption').textContent=button.dataset.caption??'';
+			imageModal.hidden=false;
+			document.body.classList.add('image-open');
+		});
+		const closeImage=()=>{imageModal.hidden=true;document.body.classList.remove('image-open');};
+		$('#close-image').addEventListener('click',closeImage);
+		imageModal.addEventListener('click',event=>{if(event.target===imageModal)closeImage();});
+		document.addEventListener('keydown',event=>{if(event.key==='Escape')closeImage();});
+		await loadProject();
+		await updateRole();
+		if(supabase)supabase.auth.onAuthStateChange(()=>void updateRole());
+	</script>
+	<style>
+		.project-page{--green:#14a800;--ink:#203128;--muted:#6b786f;--line:#e4eae5;max-width:1120px;margin:auto;padding:0 24px 70px;color:var(--ink);font-family:'DM Sans',Arial,sans-serif}
+		.topbar{height:78px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}
+		.brand{display:flex;align-items:center;gap:10px;color:#173b2a;text-decoration:none;font-size:18px;font-weight:700}.brand img{width:48px;height:48px;object-fit:contain}.brand span span,.green{color:var(--green)}
+		.back-link{color:#59685e;font-size:13px;text-decoration:none}.back-link:hover{color:var(--green)}
+		.state{padding:70px 10px;text-align:center;color:var(--muted);font-size:14px}.project-layout{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:28px;align-items:start;padding-top:36px}.project-layout[hidden]{display:none}
+		.project-main,.budget-card,.accept-card,.login-card,.admin-note{border:1px solid var(--line);border-radius:15px;background:#fff;box-shadow:0 5px 20px #173b2908}
+		.project-main{padding:30px 34px}.project-meta{display:flex;align-items:center;gap:12px;color:#7a877e;font-size:12px}.category{border-radius:99px;background:#eff8ed;padding:7px 11px;color:#21851a;font-size:11px;font-weight:600}
+		h1{margin:17px 0 24px;color:#193728;font-size:32px;line-height:1.25;letter-spacing:-.8px;overflow-wrap:anywhere}.project-main h2{margin:24px 0 10px;font-size:16px}.description{margin:0;color:#526157;font-size:14px;line-height:1.85;white-space:pre-wrap;overflow-wrap:anywhere}
+		.attachments-section{margin-top:27px;padding-top:20px;border-top:1px solid #edf1ed}.attachments-section h2{margin:0 0 13px!important}.attachments{display:flex;flex-wrap:wrap;gap:12px}
+		.attachment-image{width:160px;overflow:hidden;border:1px solid #e2e9e3;border-radius:10px;background:#fff;padding:0;text-align:left;cursor:zoom-in}.attachment-image img{display:block;width:100%;height:120px;object-fit:cover;background:#f3f6f3}.attachment-image span{display:block;overflow:hidden;padding:9px;font-size:11px;text-overflow:ellipsis;white-space:nowrap}
+		.attachment-file{display:flex;max-width:100%;align-items:center;overflow-wrap:anywhere;border:1px solid #e1e9e2;border-radius:9px;padding:12px 14px;color:#19850f;font-size:12px;text-decoration:none}.attachment-file:hover{background:#f3faf1}
+		.project-side{display:grid;gap:14px}.budget-card,.accept-card,.login-card,.admin-note{padding:21px}.budget-card{display:grid;gap:7px}.budget-card small{color:var(--muted);font-size:12px}.budget-card strong{color:#16880d;font-size:27px}.budget-card span{color:#7d8980;font-size:11px}
+		.accept-card h2,.login-card h2{margin:0 0 8px;font-size:17px}.accept-card>p,.login-card>p{margin:0 0 16px;color:var(--muted);font-size:12px;line-height:1.6}.accept-card label{display:grid;gap:7px;margin-bottom:13px;color:#56655b;font-size:12px}.accept-card select{height:44px;border:1px solid #dce5de;border-radius:8px;background:white;padding:0 11px;color:#293a30}.accept-button,.login-button{width:100%;border:0;border-radius:999px;background:var(--green);padding:14px 18px;color:#fff;font-size:13px;font-weight:700;cursor:pointer}.accept-button:hover,.login-button:hover{background:#108e00}.accept-button:disabled{opacity:.65;cursor:wait}.accept-message{font-size:11px;line-height:1.6}.accept-message.error{color:#b42318}.accept-message.success{color:#16850d}.admin-note{color:#6b796f;font-size:12px;line-height:1.6}.login-card[hidden],.accept-card[hidden],.admin-note[hidden]{display:none}
+		.image-modal{position:fixed;z-index:30;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#101712ed;padding:24px}.image-modal[hidden]{display:none}.image-modal img{max-width:min(94vw,1200px);max-height:84vh;object-fit:contain}.image-modal p{color:#fff;font-size:12px}.image-close{position:absolute;top:18px;right:22px;width:42px;height:42px;border:0;border-radius:50%;background:#ffffff20;color:#fff;font-size:29px;cursor:pointer}.image-open{overflow:hidden}
+		@media(max-width:760px){.project-page{padding:0 15px 40px}.topbar{height:68px}.brand{font-size:16px}.brand img{width:42px;height:42px}.project-layout{grid-template-columns:1fr;gap:14px;padding-top:20px}.project-side{grid-row:1}.project-main{padding:22px 19px}.budget-card{grid-template-columns:1fr auto;align-items:center;padding:15px 17px}.budget-card small,.budget-card span{grid-column:1/-1}.budget-card strong{grid-row:2;grid-column:1}.budget-card span{grid-row:3}h1{font-size:26px;margin:14px 0 20px}.description{font-size:13px}.attachment-image{width:calc(50% - 6px)}}
+	</style>
+</Layout>

@@ -1,0 +1,20 @@
+---
+const { title = '549Work — proyectos freelance', description = 'Explora pedidos de proyectos y encuentra nuevas oportunidades.' } = Astro.props;
+---
+<!doctype html>
+<html lang="es">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="theme-color" content="#f8faf7" />
+		<meta name="description" content={description} />
+		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+		<title>{title}</title>
+	</head>
+	<body><slot /></body>
+</html>
+<style is:global>
+	*{box-sizing:border-box}
+	html,body{margin:0;min-height:100%;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:#203128}
+	button,input,select,textarea{font:inherit}
+</style>

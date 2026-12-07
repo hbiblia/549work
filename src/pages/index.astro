@@ -5,7 +5,7 @@ import Layout from '../layouts/Layout.astro';
 	<div class="app">
 		<header class="nav">
 			<a href="/" class="brand"><img class="brand-logo" src="/brand-logo.png" alt="549 Game Studio" /><span>549<span class="green">work</span></span></a>
-			<nav><a class="nav-link" href="#projects">Explorar proyectos</a><button class="button primary" id="publish-top">Publicar un pedido <b>＋</b></button><button class="user-button" id="account" hidden></button></nav>
+			<nav><a class="nav-link" href="#projects">Explorar proyectos</a><span class="points-pill" id="points-badge" hidden></span><button class="button primary" id="publish-top">Publicar un pedido <b>＋</b></button><button class="user-button" id="account" hidden></button></nav>
 		</header>
 		<main>
 			<section class="projects" id="projects">
@@ -36,6 +36,7 @@ import Layout from '../layouts/Layout.astro';
 			<div class="eyebrow"><span></span> PUBLICA TU PEDIDO</div><h2 id="modal-title">Cuéntale al mundo qué necesitas.</h2><p class="dialog-lead">Define el presupuesto que ofreces. El pedido será público para que profesionales puedan descubrirlo.</p>
 			<div id="sign-in-panel" class="signin" hidden><span class="google-symbol">G</span><div><b>Inicia sesión con Google</b><small>Necesitamos verificar tu cuenta antes de publicar.</small></div><button class="button google" id="google-login">Continuar con Google <b>→</b></button><p id="auth-error" class="error" aria-live="polite"></p></div>
 			<form id="project-form" hidden>
+				<div class="points-info"><strong><span id="modal-points">100</span> puntos disponibles</strong><small>Publicar un pedido cuesta 10 puntos. Recibes 100 al inicio de cada mes; los puntos no se acumulan.</small></div>
 				<label>Título del proyecto<input name="title" required minlength="8" maxlength="160" placeholder="Ej. Crear una web para mi negocio" /></label>
 				<label>Categoría<select name="category" required><option value="">Selecciona una categoría</option><option>Desarrollo web</option><option>Videojuegos</option><option>Aplicaciones</option><option>Diseño</option><option>Programación</option><option>Otro</option></select></label>
 				<label>Descripción<textarea name="description" rows="5" required minlength="20" maxlength="5000" placeholder="Describe qué necesitas, los objetivos y las funciones principales."></textarea></label>
@@ -61,6 +62,7 @@ import Layout from '../layouts/Layout.astro';
 		const authError = $('#auth-error');
 		const submitMessage = $('#submit-message');
 		let currentUser: User | null = null;
+		let pointBalance: number | null = null;
 		let allProjects: Project[] = [];
 		const safe = (value:unknown) => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
 		const money = (value:number, currency:string) => { try{return new Intl.NumberFormat('es',{style:'currency',currency,maximumFractionDigits:0}).format(value)}catch{return `${currency} ${value}`} };
@@ -115,11 +117,23 @@ import Layout from '../layouts/Layout.astro';
 		$('#budget-max').addEventListener('input',renderProjects);
 		$('#sort-order').addEventListener('change',renderProjects);
 		$('#reset').addEventListener('click',()=>{($('#query') as HTMLInputElement).value='';($('#category-filter') as HTMLSelectElement).value='';($('#budget-min') as HTMLInputElement).value='';($('#budget-max') as HTMLInputElement).value='';($('#sort-order') as HTMLSelectElement).value='newest';renderProjects();});
+		const refreshPoints = async () => {
+			if (!supabase || !currentUser) return;
+			const {data,error}=await supabase.rpc('get_my_monthly_points');
+			if(error)return;
+			pointBalance=Number(data);
+			$('#points-badge').textContent=`${pointBalance} puntos`;
+			$('#points-badge').hidden=false;
+			$('#modal-points').textContent=String(pointBalance);
+		};
 		const setUser = (user:User|null) => {
 			currentUser = user;
 			const account = $('#account') as HTMLButtonElement;
 			account.hidden = !user;
 			account.textContent = user ? `Salir (${user.user_metadata.full_name?.split(' ')[0] ?? 'cuenta'})` : '';
+			$('#points-badge').hidden = !user;
+			if(user) void refreshPoints();
+			else { pointBalance=null; $('#modal-points').textContent='100'; }
 		};
 		$('#google-login').addEventListener('click',async()=>{
 			if(!supabase){authError.textContent='Configura Supabase para activar el acceso con Google.';return;}
@@ -134,10 +148,18 @@ import Layout from '../layouts/Layout.astro';
 			const button=projectForm.querySelector<HTMLButtonElement>('button[type=submit]')!;
 			button.disabled=true;submitMessage.textContent='';
 			const values=new FormData(projectForm);
-			const record={owner_id:currentUser.id,title:values.get('title'),category:values.get('category'),description:values.get('description'),budget:Number(values.get('budget')),currency:values.get('currency')};
-			const {error}=await supabase.from('projects').insert(record);
+			const {data,error}=await supabase.rpc('publish_project',{
+				p_title:values.get('title'),
+				p_category:values.get('category'),
+				p_description:values.get('description'),
+				p_budget:Number(values.get('budget')),
+				p_currency:values.get('currency'),
+			});
 			button.disabled=false;
 			if(error){submitMessage.textContent=error.message;submitMessage.className='message error';return;}
+			const result=Array.isArray(data)?data[0]:data;
+			if(result?.points_remaining!==undefined){pointBalance=Number(result.points_remaining);$('#points-badge').textContent=`${pointBalance} puntos`;}
+			$('#modal-points').textContent=String(pointBalance ?? 0);
 			submitMessage.textContent='¡Pedido publicado! Ya está visible para todos.';submitMessage.className='message success';
 			projectForm.reset();await loadProjects();setTimeout(closeModal,1000);
 		});
@@ -160,7 +182,8 @@ import Layout from '../layouts/Layout.astro';
 		footer{max-width:1160px;margin:auto;border-top:1px solid var(--line);padding:19px 22px;display:flex;align-items:center;justify-content:space-between;color:#7b887e;font-size:9px}
 		.modal[hidden]{display:none}.modal{position:fixed;z-index:10;inset:0;display:grid;place-items:center;padding:15px}.veil{position:absolute;inset:0;background:#12251ad9;backdrop-filter:blur(3px)}.dialog{position:relative;width:min(100%,540px);max-height:94vh;overflow:auto;background:#fff;border-radius:15px;padding:27px;box-shadow:0 25px 70px #07170e44}.close{position:absolute;right:15px;top:10px;border:0;background:transparent;font-size:26px;color:#748078;cursor:pointer}.dialog h2{font-size:23px;line-height:1.15;letter-spacing:-.8px;margin:12px 0 7px;color:#193728}.dialog-lead{font-size:10px;line-height:1.6;color:var(--muted);margin:0 0 17px}.signin{border:1px solid var(--line);background:#f8faf7;border-radius:11px;padding:17px;display:grid;grid-template-columns:32px 1fr;gap:2px 10px;align-items:center}.signin[hidden],form[hidden]{display:none}.google-symbol{font-size:20px;font-weight:700;color:#4285f4}.signin b,.signin small{display:block}.signin b{font-size:11px}.signin small{font-size:9px;color:var(--muted);margin-top:4px}.google{grid-column:1/-1;margin-top:13px;border:1px solid #dfe6df;background:white;color:#293b30}.google:hover{background:#f5f8f5}.dialog label{display:block;font-size:10px;font-weight:600;color:#425248;margin:12px 0}.dialog input,.dialog select,.dialog textarea{display:block;width:100%;border:1px solid #dce5de;border-radius:8px;padding:11px;margin-top:6px;font-size:11px;outline:none;background:white}.dialog textarea{resize:vertical;line-height:1.5}.dialog input:focus,.dialog select:focus,.dialog textarea:focus{border-color:#65b75a;box-shadow:0 0 0 3px #14a80017}.budget-row{display:grid;grid-template-columns:1fr 130px;gap:12px}.submit{width:100%;margin-top:6px}.notice{font-size:8px;color:#869188;line-height:1.5}.message,.error{font-size:10px}.success{color:#16850d}.error{color:#b42318}.modal-open{overflow:hidden}
 		.hero{min-height:0;grid-template-columns:1fr auto;padding:30px 8px 26px;border-bottom:1px solid var(--line)}.hero h1{font-size:31px;letter-spacing:-1.2px;margin:10px 0 6px}.hero-copy>p{font-size:11px}.hero-publish{align-self:center}.projects{padding-top:27px}.section-top h2{font-size:22px}.market-layout{display:grid;grid-template-columns:218px minmax(0,1fr);gap:22px;margin-top:19px;align-items:start}.filters-sidebar{border:1px solid var(--line);border-radius:9px;padding:16px 14px;background:#fff}.filter-title{display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:700;margin-bottom:17px}.filter-title .text-button{font-size:9px;color:#19850e}.filter-label{display:block;font-size:10px;font-weight:600;color:#35463a;margin:12px 0 7px}.filters-sidebar>select{width:100%;height:35px;border:1px solid #dce5de;border-radius:6px;padding:0 9px;background:#fff;color:#536158;font:10px 'DM Sans'}.filter-divider{border-top:1px solid #edf0ed;margin:16px 0}.budget-filter{display:flex;align-items:center;gap:6px;height:34px;border:1px solid #dce5de;border-radius:6px;padding:0 8px;color:#728077;font-size:9px}.budget-filter input{border:0;outline:none;width:100%;min-width:0;font:10px 'DM Sans'}.filter-caption{font-size:9px;line-height:1.5;color:#7d8980}.results-area{min-width:0}.filters{margin:0 0 11px}.search{height:38px;border-radius:6px}.filters select{height:38px;border-radius:6px;min-width:145px}.grid{grid-template-columns:1fr;gap:0;border-top:1px solid var(--line)}.project-card{position:relative;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:17px 42px 16px 13px;box-shadow:none!important;transform:none!important}.project-card:hover{background:#fbfdfb}.job-main{display:grid;grid-template-columns:minmax(0,1fr) 155px;gap:18px}.card-meta{justify-content:flex-start;gap:9px}.tag{font-size:8px;padding:4px 7px}.card-meta time{font-size:8px}.project-card h3{color:#16800d;font-size:14px;margin:9px 0 6px;letter-spacing:-.1px}.description{font-size:10px;min-height:0;line-height:1.55;-webkit-line-clamp:3}.job-tags{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}.job-tags span{border:1px solid #e5ebe6;border-radius:4px;padding:4px 7px;font-size:8px;color:#647168}.card-footer{border:0;margin:9px 0 0;padding:0}.client{font-size:8px}.job-budget{display:flex;flex-direction:column;align-items:flex-start;gap:5px;padding-top:30px}.job-budget small{font-size:8px;color:#728077}.job-budget strong{font-size:15px;color:#293a2f}.job-budget>span{font-size:8px;color:#758278}.save-job{position:absolute;right:12px;top:15px;border:1px solid #e2e9e3;background:white;color:#69766d;border-radius:50%;width:27px;height:27px;cursor:pointer;font-size:15px}.save-job:hover{color:#16850e;border-color:#b7dcb1}.loading{padding:34px 10px}.empty{border:0;padding:40px 12px}.results-area>.filters .search input{font-size:10px}
-		.nav{height:84px}.brand{font-size:19px;gap:12px}.brand-logo{display:block;width:58px;height:58px;object-fit:contain}.brand-logo.small{width:34px;height:34px}
+		.nav{height:84px}.brand{font-size:19px;gap:12px}.brand-logo{display:block;width:58px;height:58px;object-fit:contain}.brand-logo.small{width:34px;height:34px}.points-pill{font-size:9px;font-weight:700;color:#217d18;background:#eff8ed;border:1px solid #d9ecd5;padding:8px 10px;border-radius:99px;white-space:nowrap}.points-pill[hidden]{display:none}
+		.points-info{display:grid;gap:5px;background:#f1f8ef;border:1px solid #dbeed7;border-radius:8px;padding:11px 12px;margin:8px 0 15px}.points-info strong{font-size:11px;color:#237f1a}.points-info small{font-size:9px;line-height:1.5;color:#647468}
 		:global(body.modal-open){overflow:hidden}
 		@media(max-width:720px){.nav{padding:0 15px}nav{gap:10px}.nav-link{display:none}.nav .primary{padding:10px 13px}.hero{grid-template-columns:1fr auto;padding:27px 3px 21px;gap:10px}.hero h1{font-size:26px;letter-spacing:-1px}.hero-copy>p{max-width:430px}.hero-publish{font-size:9px;padding:10px 12px;gap:7px}.hero-visual{display:none}.projects{padding:26px 0 45px}.section-top h2{font-size:21px}.market-layout{grid-template-columns:1fr;gap:13px}.filters-sidebar{display:grid;grid-template-columns:1fr 1fr;gap:0 10px;padding:12px}.filter-title,.filter-divider,.filter-caption{grid-column:1/-1}.filter-title{margin-bottom:4px}.filter-divider{margin:8px 0}.filter-label{margin:7px 0 4px}.filters-sidebar>select,.budget-filter{height:33px}.filters{flex-wrap:nowrap}.search{flex:1;min-width:0}.filters select{height:38px;min-width:115px;flex:0}.text-button{font-size:9px}.grid{grid-template-columns:1fr}.job-main{grid-template-columns:minmax(0,1fr) 115px;gap:9px}.project-card{padding:14px 36px 13px 4px}.job-budget{padding-top:29px}.job-budget strong{font-size:13px}.card-meta{flex-wrap:wrap;gap:5px}.description{-webkit-line-clamp:4}footer{gap:10px;flex-wrap:wrap}.dialog{padding:23px 18px}}
 	</style>

@@ -21,4 +21,4 @@ Public project marketplace built with Astro, Supabase, and Vercel. Anyone can br
 - In Supabase Auth URL Configuration, set the production site URL and add `https://<your-vercel-domain>/**` to allowed redirect URLs.
 - Never put a Supabase `service_role` key in this frontend project.
 
-The project request list is public. Publishing is protected by Supabase Auth and database row-level security.
+The project request list is public. Publishing is protected by Supabase Auth and database row-level security. Each signed-in user receives 100 points per UTC calendar month; one publication costs 10 points. The database creates a fresh monthly balance on first use in that month, and any unused points expire rather than rolling over. The balance and deduction are enforced atomically by Supabase RPC functions, not by the browser.

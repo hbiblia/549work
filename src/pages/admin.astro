@@ -1,0 +1,51 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+<Layout title="Administración — 549Work">
+	<main class="admin">
+		<header><a class="brand" href="/"><span class="mark">w.</span>549<span>work</span></a><a href="/">← Tablón público</a></header>
+		<section class="heading"><div class="eyebrow">ADMINISTRACIÓN</div><h1>Revisa las propuestas</h1><p>Al asignar un profesional, decide si el cliente paga un anticipo del 50% o el total. El proyecto comienza al confirmarse el pago.</p></section>
+		<div id="status" class="status" aria-live="polite">Comprobando acceso…</div>
+		<div id="proposals" class="proposals"></div>
+	</main>
+	<script>
+		import { createClient } from '@supabase/supabase-js';
+		const url=import.meta.env.PUBLIC_SUPABASE_URL;
+		const key=import.meta.env.PUBLIC_SUPABASE_ANON_KEY;
+		const supabase=url&&key?createClient(url,key):null;
+		const status=document.querySelector<HTMLElement>('#status')!;
+		const list=document.querySelector<HTMLElement>('#proposals')!;
+		const safe=(value:unknown)=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]!));
+		async function load(){
+			if(!supabase){status.textContent='Falta configurar Supabase.';return;}
+			const {data:session}=await supabase.auth.getSession();
+			if(!session.session){status.textContent='Inicia sesión con tu cuenta administradora.';return;}
+			const {data:profile,error:profileError}=await supabase.from('marketplace_profiles').select('role').eq('user_id',session.session.user.id).maybeSingle();
+			if(profileError||profile?.role!=='admin'){status.textContent='No tienes permisos de administrador.';return;}
+			const {data,error}=await supabase.from('project_interests').select('id,project_id,professional_id,message,created_at,projects!inner(id,title,budget,currency,status)').eq('status','pending').eq('projects.status','open').order('created_at',{ascending:true});
+			if(error){status.textContent=error.message;return;}
+			if(!data?.length){status.textContent='No hay propuestas pendientes.';return;}
+			status.textContent=`${data.length} propuesta${data.length===1?'':'s'} pendiente${data.length===1?'':'s'}.`;
+			list.innerHTML=data.map((item:any)=>`<article class="proposal"><div class="category">${safe(item.projects.title)}</div><p>${safe(item.message)}</p><div class="professional">Profesional: <code>${safe(item.professional_id)}</code></div><div class="accept-row"><label>Pago inicial<select data-percent="${safe(item.id)}"><option value="50">50% del presupuesto</option><option value="100">100% del presupuesto</option></select></label><button class="accept" data-accept="${safe(item.id)}" data-project="${safe(item.project_id)}" data-professional="${safe(item.professional_id)}">Asignar y solicitar pago</button></div></article>`).join('');
+		}
+		list.addEventListener('click',async event=>{
+			const button=(event.target as HTMLElement).closest<HTMLButtonElement>('[data-accept]');
+			if(!button||!supabase)return;
+			button.disabled=true;button.textContent='Asignando…';
+			const percent=Number(list.querySelector<HTMLSelectElement>(`[data-percent="${button.dataset.accept}"]`)?.value);
+			const {data,error}=await supabase.rpc('admin_accept_project',{
+				p_project_id:button.dataset.project,
+				p_professional_id:button.dataset.professional,
+				p_initial_payment_percent:percent,
+			});
+			if(error){status.textContent=error.message;button.disabled=false;button.textContent='Reintentar asignación';return;}
+			status.textContent=`Proyecto asignado. Anticipo solicitado: ${data?.[0]?.out_payment_amount??''} ${data?.[0]?.out_currency??''}. El cliente podrá pagarlo en “Mis proyectos”.`;
+			await load();
+		});
+		void load();
+	</script>
+	<style>
+		.admin{max-width:900px;margin:auto;padding:25px 20px 70px;color:#213329;font-family:Inter,system-ui,sans-serif}header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #e5ebe6;padding-bottom:17px}header>a:last-child{font-size:11px;color:#637168;text-decoration:none}.brand{display:flex;align-items:center;gap:8px;text-decoration:none;font-size:16px;font-weight:700;color:#173b2a}.brand>span:last-child{color:#14a800}.mark{width:34px;height:34px;display:grid;place-items:center;background:#14a800;color:white;border-radius:8px}.heading{padding:36px 0 18px}.eyebrow{font:10px monospace;letter-spacing:1px;color:#66746a}.heading h1{font-size:31px;letter-spacing:-1px;margin:9px 0}.heading p,.status{font-size:11px;line-height:1.6;color:#6b796f}.proposals{display:grid;gap:12px}.proposal{border:1px solid #e3eae4;border-radius:11px;padding:17px}.category{font-size:14px;font-weight:700}.proposal>p{font-size:11px;line-height:1.6;color:#56655b;white-space:pre-line}.professional{font-size:9px;color:#6c796f}.professional code{font-size:8px}.accept-row{display:flex;align-items:end;gap:12px;margin-top:15px;border-top:1px solid #edf0ed;padding-top:13px}.accept-row label{display:grid;gap:6px;font-size:9px;font-weight:600;flex:1}.accept-row select{height:37px;border:1px solid #dfe7df;border-radius:7px;padding:0 9px;background:white}.accept{border:0;border-radius:99px;background:#14a800;color:white;padding:12px 16px;font-size:10px;font-weight:600;cursor:pointer}.accept:disabled{opacity:.6}
+		@media(max-width:560px){.admin{padding:18px 14px}.accept-row{align-items:stretch;flex-direction:column}.accept{width:100%}.heading h1{font-size:27px}}
+	</style>
+</Layout>

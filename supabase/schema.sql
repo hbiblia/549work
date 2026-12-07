@@ -11,6 +11,10 @@ create table if not exists public.projects (
   created_at timestamptz not null default now()
 );
 
+alter table public.projects drop constraint if exists projects_status_check;
+alter table public.projects add constraint projects_status_check
+  check (status in ('open', 'awaiting_payment', 'in_progress', 'completed', 'cancelled', 'closed'));
+
 create table if not exists public.monthly_point_balances (
   user_id uuid not null references auth.users(id) on delete cascade,
   month_start date not null,
@@ -18,6 +22,206 @@ create table if not exists public.monthly_point_balances (
   updated_at timestamptz not null default now(),
   primary key (user_id, month_start)
 );
+
+alter table public.projects
+  add column if not exists assigned_professional_id uuid references auth.users(id) on delete set null,
+  add column if not exists initial_payment_percent integer check (initial_payment_percent in (50, 100)),
+  add column if not exists initial_payment_amount numeric(12,2),
+  add column if not exists payment_status text not null default 'not_required'
+    check (payment_status in ('not_required', 'pending', 'paid', 'failed', 'refunded'));
+
+create table if not exists public.marketplace_profiles (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  role text not null default 'member' check (role in ('member', 'admin')),
+  paypal_merchant_id text,
+  paypal_onboarded boolean not null default false,
+  created_at timestamptz not null default now()
+);
+insert into public.marketplace_profiles (user_id)
+select id from auth.users
+on conflict (user_id) do nothing;
+
+create or replace function public.create_marketplace_profile()
+returns trigger language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  insert into public.marketplace_profiles (user_id) values (new.id)
+  on conflict (user_id) do nothing;
+  return new;
+end;
+$$;
+drop trigger if exists on_auth_user_created_marketplace on auth.users;
+create trigger on_auth_user_created_marketplace
+  after insert on auth.users
+  for each row execute procedure public.create_marketplace_profile();
+
+create table if not exists public.project_interests (
+  id uuid primary key default gen_random_uuid(),
+  project_id uuid not null references public.projects(id) on delete cascade,
+  professional_id uuid not null references auth.users(id) on delete cascade,
+  message text not null check (char_length(message) between 20 and 3000),
+  status text not null default 'pending' check (status in ('pending', 'accepted', 'declined', 'withdrawn')),
+  created_at timestamptz not null default now(),
+  unique (project_id, professional_id)
+);
+
+create table if not exists public.project_payments (
+  id uuid primary key default gen_random_uuid(),
+  project_id uuid not null references public.projects(id) on delete cascade,
+  paypal_order_id text unique,
+  paypal_capture_id text unique,
+  payer_id uuid not null references auth.users(id),
+  payee_merchant_id text not null,
+  amount numeric(12,2) not null check (amount > 0),
+  currency text not null,
+  status text not null default 'created' check (status in ('created', 'approved', 'completed', 'failed', 'refunded')),
+  created_at timestamptz not null default now(),
+  paid_at timestamptz
+);
+create unique index if not exists one_active_paypal_order_per_project
+  on public.project_payments (project_id)
+  where status in ('created', 'approved');
+
+create or replace function public.record_paypal_capture(
+  p_order_id text,
+  p_capture_id text,
+  p_amount numeric,
+  p_currency text
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_payment public.project_payments%rowtype;
+  v_project public.projects%rowtype;
+  v_merchant_id text;
+begin
+  select * into v_payment from public.project_payments
+  where paypal_order_id = p_order_id for update;
+  if not found then raise exception 'No se encontró la orden de PayPal'; end if;
+  if v_payment.status = 'completed' then return v_payment.project_id; end if;
+  if round(v_payment.amount, 2) <> round(p_amount, 2)
+    or upper(v_payment.currency) <> upper(p_currency) then
+    raise exception 'El importe o moneda capturados no coinciden con el pedido';
+  end if;
+  select * into v_project from public.projects where id = v_payment.project_id for update;
+  if not found or v_project.status <> 'awaiting_payment'
+    or v_project.payment_status <> 'pending'
+    or round(v_project.initial_payment_amount, 2) <> round(p_amount, 2)
+    or upper(v_project.currency) <> upper(p_currency) then
+    raise exception 'El proyecto no está esperando este pago';
+  end if;
+  select paypal_merchant_id into v_merchant_id
+  from public.marketplace_profiles
+  where user_id = v_project.assigned_professional_id and paypal_onboarded = true;
+  if v_merchant_id is null or v_merchant_id <> v_payment.payee_merchant_id then
+    raise exception 'El destinatario de PayPal no coincide con el profesional asignado';
+  end if;
+
+  update public.project_payments
+  set paypal_capture_id = p_capture_id, status = 'completed', paid_at = now()
+  where id = v_payment.id;
+  update public.projects set status = 'in_progress', payment_status = 'paid'
+  where id = v_project.id;
+  return v_project.id;
+end;
+$$;
+revoke all on function public.record_paypal_capture(text, text, numeric, text) from public, anon, authenticated;
+grant execute on function public.record_paypal_capture(text, text, numeric, text) to service_role;
+
+alter table public.marketplace_profiles enable row level security;
+alter table public.project_interests enable row level security;
+alter table public.project_payments enable row level security;
+revoke all on public.marketplace_profiles, public.project_interests, public.project_payments from anon, authenticated;
+grant select on public.marketplace_profiles, public.project_interests, public.project_payments to authenticated;
+grant insert on public.project_interests to authenticated;
+
+drop policy if exists "Users can read own marketplace profile" on public.marketplace_profiles;
+create policy "Users can read own marketplace profile"
+  on public.marketplace_profiles for select to authenticated
+  using (user_id = auth.uid());
+
+drop policy if exists "Project parties can read interests" on public.project_interests;
+create policy "Project parties can read interests"
+  on public.project_interests for select to authenticated
+  using (
+    professional_id = auth.uid()
+    or exists (select 1 from public.projects p where p.id = project_id and p.owner_id = auth.uid())
+    or exists (select 1 from public.marketplace_profiles mp where mp.user_id = auth.uid() and mp.role = 'admin')
+  );
+drop policy if exists "Professionals can express interest" on public.project_interests;
+create policy "Professionals can express interest"
+  on public.project_interests for insert to authenticated
+  with check (
+    professional_id = auth.uid()
+    and exists (select 1 from public.projects p where p.id = project_id and p.status = 'open' and p.owner_id <> auth.uid())
+  );
+
+drop policy if exists "Project parties can read payment status" on public.project_payments;
+create policy "Project parties can read payment status"
+  on public.project_payments for select to authenticated
+  using (
+    payer_id = auth.uid()
+    or exists (select 1 from public.projects p where p.id = project_id and (p.owner_id = auth.uid() or p.assigned_professional_id = auth.uid()))
+    or exists (select 1 from public.marketplace_profiles mp where mp.user_id = auth.uid() and mp.role = 'admin')
+  );
+
+create or replace function public.admin_accept_project(
+  p_project_id uuid,
+  p_professional_id uuid,
+  p_initial_payment_percent integer
+)
+returns table (out_project_id uuid, out_payment_amount numeric, out_currency text)
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_budget numeric(12,2);
+  v_currency text;
+  v_amount numeric(12,2);
+  v_merchant_id text;
+begin
+  if not exists (select 1 from public.marketplace_profiles where user_id = auth.uid() and role = 'admin') then
+    raise exception 'Solo un administrador puede aceptar proyectos' using errcode = '42501';
+  end if;
+  if p_initial_payment_percent is null or p_initial_payment_percent not in (50, 100) then
+    raise exception 'El pago inicial debe ser 50%% o 100%%';
+  end if;
+  select paypal_merchant_id into v_merchant_id
+  from public.marketplace_profiles
+  where user_id = p_professional_id and paypal_onboarded = true;
+  if v_merchant_id is null or v_merchant_id = '' then
+    raise exception 'El profesional debe completar la conexión con PayPal antes de ser asignado';
+  end if;
+
+  select budget, currency into v_budget, v_currency
+  from public.projects
+  where id = p_project_id and status = 'open'
+  for update;
+  if not found then raise exception 'El proyecto ya no está disponible'; end if;
+  if not exists (
+    select 1 from public.project_interests
+    where project_id = p_project_id and professional_id = p_professional_id and status = 'pending'
+  ) then raise exception 'No se encontró una solicitud pendiente de este profesional'; end if;
+
+  v_amount := round(v_budget * p_initial_payment_percent / 100, 2);
+  update public.projects
+  set status = 'awaiting_payment',
+      assigned_professional_id = p_professional_id,
+      initial_payment_percent = p_initial_payment_percent,
+      initial_payment_amount = v_amount,
+      payment_status = 'pending'
+  where id = p_project_id;
+  update public.project_interests
+  set status = case when professional_id = p_professional_id then 'accepted' else 'declined' end
+  where project_id = p_project_id and status = 'pending';
+  return query select p_project_id, v_amount, v_currency;
+end;
+$$;
+revoke all on function public.admin_accept_project(uuid, uuid, integer) from public;
+grant execute on function public.admin_accept_project(uuid, uuid, integer) to authenticated;
 
 alter table public.monthly_point_balances enable row level security;
 revoke all on public.monthly_point_balances from anon, authenticated;
@@ -109,17 +313,15 @@ create policy "Anyone can view open projects"
   on public.projects for select
   using (status = 'open');
 
-drop policy if exists "Owners can update their projects" on public.projects;
-create policy "Owners can update their projects"
-  on public.projects for update to authenticated
-  using (auth.uid() = owner_id)
-  with check (auth.uid() = owner_id);
-
-drop policy if exists "Owners can delete their projects" on public.projects;
-create policy "Owners can delete their projects"
-  on public.projects for delete to authenticated
-  using (auth.uid() = owner_id);
-
 grant select on public.projects to anon, authenticated;
 revoke insert on public.projects from anon, authenticated;
-grant update, delete on public.projects to authenticated;
+revoke update, delete on public.projects from anon, authenticated;
+
+drop policy if exists "Assigned parties can view their project" on public.projects;
+create policy "Assigned parties can view their project"
+  on public.projects for select to authenticated
+  using (
+    owner_id = auth.uid()
+    or assigned_professional_id = auth.uid()
+    or exists (select 1 from public.marketplace_profiles mp where mp.user_id = auth.uid() and mp.role = 'admin')
+  );

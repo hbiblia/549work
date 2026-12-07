@@ -5,9 +5,10 @@ import Layout from '../layouts/Layout.astro';
 	<div class="app">
 		<header class="nav">
 			<a href="/" class="brand"><img class="brand-logo" src="/brand-logo.png" alt="549 Game Studio" /><span>549<span class="green">work</span></span></a>
-			<nav><a class="nav-link" href="#projects">Explorar proyectos</a><span class="points-pill" id="points-badge" hidden></span><button class="button primary" id="publish-top">Publicar un pedido <b>＋</b></button><button class="user-button" id="account" hidden></button></nav>
+			<nav><a class="nav-link" href="#projects">Explorar proyectos</a><a class="nav-link" id="my-projects-link" href="/my-projects" hidden>Mis proyectos</a><span class="points-pill" id="points-badge" hidden></span><button class="button primary" id="publish-top">Publicar un pedido <b>＋</b></button><button class="user-button" id="account" hidden></button></nav>
 		</header>
 		<main>
+			<div class="payment-banner" id="payment-banner" hidden aria-live="polite"></div>
 			<section class="projects" id="projects">
 				<div class="section-top"><div><div class="eyebrow">PEDIDOS PÚBLICOS</div><h2>Explorar proyectos</h2><p>Encuentra oportunidades que coincidan con tus habilidades.</p></div><div class="count" id="project-count">Cargando...</div></div>
 				<div class="market-layout">
@@ -44,6 +45,12 @@ import Layout from '../layouts/Layout.astro';
 				<button class="button primary submit" type="submit">Publicar pedido <b>↗</b></button><p class="notice">Al publicar, aceptas que el título, descripción, presupuesto y nombre público sean visibles para cualquier visitante.</p>
 				<p id="submit-message" class="message" aria-live="polite"></p>
 			</form>
+			<form id="interest-form" hidden>
+				<div class="points-info"><strong>Preséntate para este proyecto</strong><small>Tu mensaje se enviará al panel de revisión. No se cobra ningún punto por enviar una propuesta.</small></div>
+				<label>¿Por qué eres la persona adecuada?<textarea name="message" rows="5" required minlength="20" maxlength="3000" placeholder="Cuéntale al cliente tu experiencia y cómo abordarías el proyecto."></textarea></label>
+				<button class="button primary submit" type="submit">Enviar propuesta <b>↗</b></button>
+				<p id="interest-message" class="message" aria-live="polite"></p>
+			</form>
 		</section>
 	</div>
 	<script>
@@ -59,9 +66,13 @@ import Layout from '../layouts/Layout.astro';
 		const modal = $('#publish-modal');
 		const signIn = $('#sign-in-panel');
 		const projectForm = $('#project-form') as HTMLFormElement;
+		const interestForm = $('#interest-form') as HTMLFormElement;
 		const authError = $('#auth-error');
 		const submitMessage = $('#submit-message');
+		const paymentBanner = $('#payment-banner');
 		let currentUser: User | null = null;
+		let modalMode: 'publish' | 'interest' = 'publish';
+		let selectedProjectId = '';
 		let pointBalance: number | null = null;
 		let allProjects: Project[] = [];
 		const safe = (value:unknown) => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
@@ -84,7 +95,7 @@ import Layout from '../layouts/Layout.astro';
 				.filter(p => (!category || p.category === category) && p.budget >= minBudget && p.budget <= maxBudget && (!term || `${p.title} ${p.description} ${p.category}`.toLowerCase().includes(term)))
 				.sort((a,b) => order === 'budget' ? b.budget-a.budget : order === 'budget-low' ? a.budget-b.budget : new Date(b.created_at).getTime()-new Date(a.created_at).getTime());
 			count.textContent = `${projects.length} ${projects.length === 1 ? 'proyecto' : 'proyectos'}`;
-			list.innerHTML = projects.map(p => `<article class="project-card"><div class="job-main"><div class="job-content"><div class="card-meta"><span class="tag">${safe(p.category)}</span><time>${safe(published(p.created_at))}</time></div><h3>${safe(p.title)}</h3><p class="description">${safe(p.description)}</p><div class="job-tags"><span>${safe(p.category)}</span><span>Presupuesto fijo</span><span>Publicado públicamente</span></div><div class="card-footer"><span class="client"><i>✓</i> Cliente registrado</span></div></div><div class="job-budget"><small>Presupuesto ofrecido</small><strong>${safe(money(p.budget,p.currency))}</strong><span>Precio fijo</span></div></div><button class="save-job" type="button" aria-label="Guardar proyecto" title="Próximamente">♡</button></article>`).join('');
+			list.innerHTML = projects.map(p => `<article class="project-card"><div class="job-main"><div class="job-content"><div class="card-meta"><span class="tag">${safe(p.category)}</span><time>${safe(published(p.created_at))}</time></div><h3>${safe(p.title)}</h3><p class="description">${safe(p.description)}</p><div class="job-tags"><span>${safe(p.category)}</span><span>Presupuesto fijo</span><span>Publicado públicamente</span></div><div class="card-footer"><span class="client"><i>✓</i> Cliente registrado</span></div></div><div class="job-budget"><small>Presupuesto ofrecido</small><strong>${safe(money(p.budget,p.currency))}</strong><span>Precio fijo</span><button class="interest-button" type="button" data-interest="${safe(p.id)}">Enviar propuesta ↗</button></div></div></article>`).join('');
 			empty.hidden = projects.length > 0;
 			list.hidden = projects.length === 0;
 		};
@@ -100,18 +111,36 @@ import Layout from '../layouts/Layout.astro';
 			renderProjects();
 		};
 		const openModal = () => {
+			modalMode = 'publish';
+			selectedProjectId = '';
 			modal.hidden = false;
 			document.body.classList.add('modal-open');
 			signIn.hidden = !!currentUser;
 			projectForm.hidden = !currentUser;
+			interestForm.hidden = true;
 			authError.textContent = '';
 			submitMessage.textContent = '';
+		};
+		const openInterest = (projectId:string) => {
+			modalMode = 'interest';
+			selectedProjectId = projectId;
+			modal.hidden = false;
+			document.body.classList.add('modal-open');
+			signIn.hidden = !!currentUser;
+			projectForm.hidden = true;
+			interestForm.hidden = !currentUser;
+			authError.textContent = '';
+			$('#interest-message').textContent = '';
 		};
 		const closeModal = () => { modal.hidden = true; document.body.classList.remove('modal-open'); };
 		document.querySelectorAll('[data-dismiss]').forEach(el => el.addEventListener('click',closeModal));
 		document.addEventListener('keydown',event => { if(event.key === 'Escape') closeModal(); });
 		['#publish-top','#publish-hero','#publish-empty'].forEach(sel => document.querySelector(sel)?.addEventListener('click',openModal));
 		$('#query').addEventListener('input',renderProjects);
+		list.addEventListener('click',event=>{
+			const button=(event.target as HTMLElement).closest<HTMLButtonElement>('[data-interest]');
+			if(button?.dataset.interest)openInterest(button.dataset.interest);
+		});
 		$('#category-filter').addEventListener('change',renderProjects);
 		$('#budget-min').addEventListener('input',renderProjects);
 		$('#budget-max').addEventListener('input',renderProjects);
@@ -131,6 +160,7 @@ import Layout from '../layouts/Layout.astro';
 			const account = $('#account') as HTMLButtonElement;
 			account.hidden = !user;
 			account.textContent = user ? `Salir (${user.user_metadata.full_name?.split(' ')[0] ?? 'cuenta'})` : '';
+			$('#my-projects-link').hidden = !user;
 			$('#points-badge').hidden = !user;
 			if(user) void refreshPoints();
 			else { pointBalance=null; $('#modal-points').textContent='100'; }
@@ -138,8 +168,10 @@ import Layout from '../layouts/Layout.astro';
 		$('#google-login').addEventListener('click',async()=>{
 			if(!supabase){authError.textContent='Configura Supabase para activar el acceso con Google.';return;}
 			sessionStorage.setItem('549work-open-publish','1');
+			sessionStorage.setItem('549work-modal-mode',modalMode);
+			if(selectedProjectId)sessionStorage.setItem('549work-interest-project',selectedProjectId);
 			const {error}=await supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo:window.location.origin}});
-			if(error){sessionStorage.removeItem('549work-open-publish');authError.textContent=error.message;}
+			if(error){sessionStorage.removeItem('549work-open-publish');sessionStorage.removeItem('549work-modal-mode');sessionStorage.removeItem('549work-interest-project');authError.textContent=error.message;}
 		});
 		$('#account').addEventListener('click',async()=>{if(supabase) await supabase.auth.signOut();setUser(null);});
 		projectForm.addEventListener('submit',async event=>{
@@ -163,10 +195,52 @@ import Layout from '../layouts/Layout.astro';
 			submitMessage.textContent='¡Pedido publicado! Ya está visible para todos.';submitMessage.className='message success';
 			projectForm.reset();await loadProjects();setTimeout(closeModal,1000);
 		});
+		interestForm.addEventListener('submit',async event=>{
+			event.preventDefault();
+			if(!supabase||!currentUser||!selectedProjectId)return;
+			const button=interestForm.querySelector<HTMLButtonElement>('button[type=submit]')!;
+			const status=$('#interest-message');
+			button.disabled=true;status.textContent='';
+			const messageValue=new FormData(interestForm).get('message');
+			const {error}=await supabase.from('project_interests').insert({project_id:selectedProjectId,professional_id:currentUser.id,message:messageValue});
+			button.disabled=false;
+			if(error){status.textContent=error.code==='23505'?'Ya enviaste una propuesta para este proyecto.':error.message;status.className='message error';return;}
+			status.textContent='Propuesta enviada para revisión.';status.className='message success';
+			interestForm.reset();setTimeout(closeModal,1000);
+		});
 		if(supabase){
 			const {data}=await supabase.auth.getSession();setUser(data.session?.user ?? null);
 			supabase.auth.onAuthStateChange((_event,session)=>setUser(session?.user ?? null));
-			if(data.session?.user&&sessionStorage.getItem('549work-open-publish')){sessionStorage.removeItem('549work-open-publish');openModal();}
+			if(data.session?.user&&sessionStorage.getItem('549work-open-publish')){
+				sessionStorage.removeItem('549work-open-publish');
+				const savedMode=sessionStorage.getItem('549work-modal-mode');
+				const savedProject=sessionStorage.getItem('549work-interest-project');
+				sessionStorage.removeItem('549work-modal-mode');sessionStorage.removeItem('549work-interest-project');
+				if(savedMode==='interest'&&savedProject)openInterest(savedProject);else openModal();
+			}
+			const returnParams = new URLSearchParams(window.location.search);
+			if(returnParams.get('payment')==='cancelled'){
+				paymentBanner.hidden=false;
+				paymentBanner.textContent='El pago fue cancelado. Puedes reintentarlo desde “Mis proyectos”.';
+				returnParams.delete('payment');returnParams.delete('project');returnParams.delete('token');
+				window.history.replaceState({},'',`${window.location.pathname}${returnParams.size ? `?${returnParams}` : ''}`);
+			}
+			if (returnParams.get('payment') === 'approved' && returnParams.get('token') && data.session?.access_token) {
+				paymentBanner.hidden = false;
+				paymentBanner.textContent = 'Confirmando el pago con PayPal…';
+				const response = await fetch('/api/paypal/capture-order', {
+					method:'POST',
+					headers:{'Content-Type':'application/json','Authorization':`Bearer ${data.session.access_token}`},
+					body:JSON.stringify({orderId:returnParams.get('token')}),
+				});
+				const result = await response.json();
+				paymentBanner.textContent = response.ok
+					? 'Pago confirmado por PayPal. El proyecto ya puede comenzar.'
+					: (result.error ?? 'No se pudo confirmar el pago. Contacta al equipo.');
+				paymentBanner.classList.toggle('error',!response.ok);
+				returnParams.delete('payment');returnParams.delete('project');returnParams.delete('token');
+				window.history.replaceState({},'',`${window.location.pathname}${returnParams.size ? `?${returnParams}` : ''}`);
+			}
 		}
 		void loadProjects();
 	</script>
@@ -184,6 +258,8 @@ import Layout from '../layouts/Layout.astro';
 		.hero{min-height:0;grid-template-columns:1fr auto;padding:30px 8px 26px;border-bottom:1px solid var(--line)}.hero h1{font-size:31px;letter-spacing:-1.2px;margin:10px 0 6px}.hero-copy>p{font-size:11px}.hero-publish{align-self:center}.projects{padding-top:27px}.section-top h2{font-size:22px}.market-layout{display:grid;grid-template-columns:218px minmax(0,1fr);gap:22px;margin-top:19px;align-items:start}.filters-sidebar{border:1px solid var(--line);border-radius:9px;padding:16px 14px;background:#fff}.filter-title{display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:700;margin-bottom:17px}.filter-title .text-button{font-size:9px;color:#19850e}.filter-label{display:block;font-size:10px;font-weight:600;color:#35463a;margin:12px 0 7px}.filters-sidebar>select{width:100%;height:35px;border:1px solid #dce5de;border-radius:6px;padding:0 9px;background:#fff;color:#536158;font:10px 'DM Sans'}.filter-divider{border-top:1px solid #edf0ed;margin:16px 0}.budget-filter{display:flex;align-items:center;gap:6px;height:34px;border:1px solid #dce5de;border-radius:6px;padding:0 8px;color:#728077;font-size:9px}.budget-filter input{border:0;outline:none;width:100%;min-width:0;font:10px 'DM Sans'}.filter-caption{font-size:9px;line-height:1.5;color:#7d8980}.results-area{min-width:0}.filters{margin:0 0 11px}.search{height:38px;border-radius:6px}.filters select{height:38px;border-radius:6px;min-width:145px}.grid{grid-template-columns:1fr;gap:0;border-top:1px solid var(--line)}.project-card{position:relative;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:17px 42px 16px 13px;box-shadow:none!important;transform:none!important}.project-card:hover{background:#fbfdfb}.job-main{display:grid;grid-template-columns:minmax(0,1fr) 155px;gap:18px}.card-meta{justify-content:flex-start;gap:9px}.tag{font-size:8px;padding:4px 7px}.card-meta time{font-size:8px}.project-card h3{color:#16800d;font-size:14px;margin:9px 0 6px;letter-spacing:-.1px}.description{font-size:10px;min-height:0;line-height:1.55;-webkit-line-clamp:3}.job-tags{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}.job-tags span{border:1px solid #e5ebe6;border-radius:4px;padding:4px 7px;font-size:8px;color:#647168}.card-footer{border:0;margin:9px 0 0;padding:0}.client{font-size:8px}.job-budget{display:flex;flex-direction:column;align-items:flex-start;gap:5px;padding-top:30px}.job-budget small{font-size:8px;color:#728077}.job-budget strong{font-size:15px;color:#293a2f}.job-budget>span{font-size:8px;color:#758278}.save-job{position:absolute;right:12px;top:15px;border:1px solid #e2e9e3;background:white;color:#69766d;border-radius:50%;width:27px;height:27px;cursor:pointer;font-size:15px}.save-job:hover{color:#16850e;border-color:#b7dcb1}.loading{padding:34px 10px}.empty{border:0;padding:40px 12px}.results-area>.filters .search input{font-size:10px}
 		.nav{height:84px}.brand{font-size:19px;gap:12px}.brand-logo{display:block;width:58px;height:58px;object-fit:contain}.brand-logo.small{width:34px;height:34px}.points-pill{font-size:9px;font-weight:700;color:#217d18;background:#eff8ed;border:1px solid #d9ecd5;padding:8px 10px;border-radius:99px;white-space:nowrap}.points-pill[hidden]{display:none}
 		.points-info{display:grid;gap:5px;background:#f1f8ef;border:1px solid #dbeed7;border-radius:8px;padding:11px 12px;margin:8px 0 15px}.points-info strong{font-size:11px;color:#237f1a}.points-info small{font-size:9px;line-height:1.5;color:#647468}
+		.interest-button{margin-top:6px;border:1px solid #a9d99f;border-radius:999px;background:#f4fbf2;color:#19850f;padding:9px 12px;font-size:9px;font-weight:700;white-space:nowrap;cursor:pointer}.interest-button:hover{background:#eaf7e7}
+		.payment-banner{margin:18px 0 0;padding:12px 15px;border:1px solid #d9ecd5;border-radius:8px;background:#f2faf0;color:#237f1a;font-size:11px}.payment-banner[hidden]{display:none}.payment-banner.error{border-color:#f2cccc;background:#fff7f7;color:#a12e2e}
 		:global(body.modal-open){overflow:hidden}
 		@media(max-width:720px){.nav{padding:0 15px}nav{gap:10px}.nav-link{display:none}.nav .primary{padding:10px 13px}.hero{grid-template-columns:1fr auto;padding:27px 3px 21px;gap:10px}.hero h1{font-size:26px;letter-spacing:-1px}.hero-copy>p{max-width:430px}.hero-publish{font-size:9px;padding:10px 12px;gap:7px}.hero-visual{display:none}.projects{padding:26px 0 45px}.section-top h2{font-size:21px}.market-layout{grid-template-columns:1fr;gap:13px}.filters-sidebar{display:grid;grid-template-columns:1fr 1fr;gap:0 10px;padding:12px}.filter-title,.filter-divider,.filter-caption{grid-column:1/-1}.filter-title{margin-bottom:4px}.filter-divider{margin:8px 0}.filter-label{margin:7px 0 4px}.filters-sidebar>select,.budget-filter{height:33px}.filters{flex-wrap:nowrap}.search{flex:1;min-width:0}.filters select{height:38px;min-width:115px;flex:0}.text-button{font-size:9px}.grid{grid-template-columns:1fr}.job-main{grid-template-columns:minmax(0,1fr) 115px;gap:9px}.project-card{padding:14px 36px 13px 4px}.job-budget{padding-top:29px}.job-budget strong{font-size:13px}.card-meta{flex-wrap:wrap;gap:5px}.description{-webkit-line-clamp:4}footer{gap:10px;flex-wrap:wrap}.dialog{padding:23px 18px}}
 	</style>

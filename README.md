@@ -22,3 +22,9 @@ Public project marketplace built with Astro, Supabase, and Vercel. Anyone can br
 - Never put a Supabase `service_role` key in this frontend project.
 
 The project request list is public. Publishing is protected by Supabase Auth and database row-level security. Each signed-in user receives 100 points per UTC calendar month; one publication costs 10 points. The database creates a fresh monthly balance on first use in that month, and any unused points expire rather than rolling over. The balance and deduction are enforced atomically by Supabase RPC functions, not by the browser.
+
+## Assignment and PayPal payment foundation
+
+The Supabase schema also provides project-interest records, administrator assignment with a 50% or 100% initial-payment choice, seller PayPal merchant fields, and a payment ledger. Once an administrator assigns an onboarded professional, the client-owned order can be created through `POST /api/paypal/create-order`; after PayPal approval, capture through `POST /api/paypal/capture-order`. The verified PayPal webhook at `/api/paypal/webhook` marks a project `in_progress` only after a completed capture matches the stored amount, currency, and assigned seller.
+
+PayPal credentials and the Supabase service-role key are server-only Vercel environment variables (see `.env.example`). Enable the PayPal partner/multiparty checkout capability, register the webhook URL, onboard each professional to receive payments, and store their verified PayPal merchant ID in `marketplace_profiles`. Set administrator accounts' `marketplace_profiles.role` to `admin` using a trusted Supabase SQL session. Never expose the service-role key or PayPal client secret in `PUBLIC_*` variables.

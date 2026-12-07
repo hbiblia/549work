@@ -432,7 +432,7 @@ begin
   end if;
   if char_length(trim(p_title)) not between 8 and 160
     or char_length(trim(p_description)) not between 20 and 5000
-    or p_category not in ('Desarrollo web', 'Videojuegos', 'Aplicaciones', 'Diseño', 'Programación', 'Otro')
+    or p_category is null or p_category not in ('Desarrollo web', 'Videojuegos', 'Aplicaciones', 'Diseño', 'Programación', 'Otro')
     or p_budget < 1 or p_budget > 10000000
     or v_currency not in ('USD', 'EUR', 'MXN', 'ARS', 'COP', 'CLP') then
     raise exception 'Datos del proyecto no válidos';
@@ -467,6 +467,95 @@ revoke all on function public.get_my_monthly_points() from public;
 revoke all on function public.publish_project(text, text, text, numeric, text) from public;
 grant execute on function public.get_my_monthly_points() to authenticated;
 grant execute on function public.publish_project(text, text, text, numeric, text) to authenticated;
+
+create or replace function public.update_my_project(
+  p_project_id uuid,
+  p_title text,
+  p_category text,
+  p_description text,
+  p_budget numeric
+)
+returns integer
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_user_id uuid := auth.uid();
+  v_project public.projects%rowtype;
+  v_month date := date_trunc('month', now() at time zone 'utc')::date;
+  v_old_cost integer;
+  v_new_cost integer;
+  v_points integer;
+begin
+  if v_user_id is null then
+    raise exception 'Authentication required' using errcode = '28000';
+  end if;
+  if char_length(trim(coalesce(p_title, ''))) not between 8 and 160
+    or char_length(trim(coalesce(p_description, ''))) not between 20 and 5000
+    or p_category is null or p_category not in ('Desarrollo web', 'Videojuegos', 'Aplicaciones', 'Diseño', 'Programación', 'Otro')
+    or p_budget is null or p_budget < 1 or p_budget > 10000000 then
+    raise exception 'Datos del proyecto no válidos';
+  end if;
+
+  select * into v_project
+  from public.projects
+  where id = p_project_id and owner_id = v_user_id and status = 'open'
+  for update;
+  if not found then
+    raise exception 'Solo puedes editar proyectos publicados que aún no hayan sido aceptados';
+  end if;
+
+  v_old_cost := case v_project.category
+    when 'Desarrollo web' then 10
+    when 'Videojuegos' then 30
+    when 'Aplicaciones' then 20
+    when 'Diseño' then 10
+    when 'Programación' then 15
+    else 10
+  end;
+  v_new_cost := case p_category
+    when 'Desarrollo web' then 10
+    when 'Videojuegos' then 30
+    when 'Aplicaciones' then 20
+    when 'Diseño' then 10
+    when 'Programación' then 15
+    else 10
+  end;
+
+  perform public.get_my_monthly_points();
+  if v_new_cost > v_old_cost then
+    update public.monthly_point_balances
+    set remaining = remaining - (v_new_cost - v_old_cost), updated_at = now()
+    where user_id = v_user_id and month_start = v_month
+      and remaining >= (v_new_cost - v_old_cost)
+    returning remaining into v_points;
+    if not found then
+      raise exception 'No tienes puntos suficientes para cambiar a esta categoría';
+    end if;
+  elsif v_new_cost < v_old_cost then
+    update public.monthly_point_balances
+    set remaining = least(100, remaining + (v_old_cost - v_new_cost)), updated_at = now()
+    where user_id = v_user_id and month_start = v_month
+    returning remaining into v_points;
+  else
+    select remaining into v_points
+    from public.monthly_point_balances
+    where user_id = v_user_id and month_start = v_month;
+  end if;
+
+  update public.projects
+  set title = trim(p_title),
+      category = p_category,
+      description = trim(p_description),
+      budget = p_budget
+  where id = p_project_id;
+
+  return v_points;
+end;
+$$;
+revoke all on function public.update_my_project(uuid, text, text, text, numeric) from public, anon;
+grant execute on function public.update_my_project(uuid, text, text, text, numeric) to authenticated;
 
 create index if not exists projects_public_listing_idx
   on public.projects (status, created_at desc);

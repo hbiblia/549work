@@ -15,8 +15,10 @@ import Layout from '../layouts/Layout.astro';
 				<h2>Descripción del proyecto</h2>
 				<p class="description" id="description"></p>
 				<section class="attachments-section" id="attachments-section" hidden>
-					<h2>Archivos de referencia</h2>
-					<div id="attachments" class="attachments"></div>
+					<button class="attachments-toggle" id="attachments-toggle" type="button" aria-expanded="false">
+						<span id="attachments-label">Ver archivos de referencia</span><span class="toggle-icon">⌄</span>
+					</button>
+					<div id="attachments" class="attachments" hidden></div>
 				</section>
 			</section>
 			<aside class="project-side">
@@ -80,6 +82,7 @@ import Layout from '../layouts/Layout.astro';
 			const attachments=data.project_attachments??[];
 			if(attachments.length){
 				$('#attachments-section').hidden=false;
+				$('#attachments-label').textContent=`Ver ${attachments.length} archivo${attachments.length===1?'':'s'} adjunto${attachments.length===1?'':'s'}`;
 				$('#attachments').innerHTML=attachments.map((file:any)=>{
 					const {data:publicFile}=supabase!.storage.from('project-attachments').getPublicUrl(file.storage_path);
 					const src=safe(publicFile.publicUrl);
@@ -131,6 +134,14 @@ import Layout from '../layouts/Layout.astro';
 			imageModal.hidden=false;
 			document.body.classList.add('image-open');
 		});
+		$('#attachments-toggle').addEventListener('click',()=>{
+			const button=$('#attachments-toggle');
+			const content=$('#attachments');
+			const expanded=button.getAttribute('aria-expanded')==='true';
+			button.setAttribute('aria-expanded',String(!expanded));
+			content.hidden=expanded;
+			button.querySelector('.toggle-icon')!.textContent=expanded?'⌄':'⌃';
+		});
 		const closeImage=()=>{imageModal.hidden=true;document.body.classList.remove('image-open');};
 		$('#close-image').addEventListener('click',closeImage);
 		imageModal.addEventListener('click',event=>{if(event.target===imageModal)closeImage();});
@@ -148,7 +159,7 @@ import Layout from '../layouts/Layout.astro';
 		.project-main,.budget-card,.accept-card,.login-card,.admin-note{border:1px solid var(--line);border-radius:15px;background:#fff;box-shadow:0 5px 20px #173b2908}
 		.project-main{padding:30px 34px}.project-meta{display:flex;align-items:center;gap:12px;color:#7a877e;font-size:12px}.category{border-radius:99px;background:#eff8ed;padding:7px 11px;color:#21851a;font-size:11px;font-weight:600}
 		h1{margin:17px 0 24px;color:#193728;font-size:32px;line-height:1.25;letter-spacing:-.8px;overflow-wrap:anywhere}.project-main h2{margin:24px 0 10px;font-size:16px}.description{margin:0;color:#526157;font-size:14px;line-height:1.85;white-space:pre-wrap;overflow-wrap:anywhere}
-		.attachments-section{margin-top:27px;padding-top:20px;border-top:1px solid #edf1ed}.attachments-section h2{margin:0 0 13px!important}.attachments{display:flex;flex-wrap:wrap;gap:12px}
+		.attachments-section{margin-top:27px;padding-top:20px;border-top:1px solid #edf1ed}.attachments-toggle{display:flex;width:100%;align-items:center;justify-content:space-between;border:1px solid #e0e9e1;border-radius:9px;background:#f8fbf7;padding:13px 15px;color:#21851a;font-size:13px;font-weight:600;text-align:left;cursor:pointer}.attachments-toggle:hover{background:#f0f8ee}.toggle-icon{font-size:17px}.attachments{display:flex;flex-wrap:wrap;gap:12px;margin-top:13px}.attachments[hidden]{display:none}
 		.attachment-image{width:160px;overflow:hidden;border:1px solid #e2e9e3;border-radius:10px;background:#fff;padding:0;text-align:left;cursor:zoom-in}.attachment-image img{display:block;width:100%;height:120px;object-fit:cover;background:#f3f6f3}.attachment-image span{display:block;overflow:hidden;padding:9px;font-size:11px;text-overflow:ellipsis;white-space:nowrap}
 		.attachment-file{display:flex;max-width:100%;align-items:center;overflow-wrap:anywhere;border:1px solid #e1e9e2;border-radius:9px;padding:12px 14px;color:#19850f;font-size:12px;text-decoration:none}.attachment-file:hover{background:#f3faf1}
 		.project-side{display:grid;gap:14px}.budget-card,.accept-card,.login-card,.admin-note{padding:21px}.budget-card{display:grid;gap:7px}.budget-card small{color:var(--muted);font-size:12px}.budget-card strong{color:#16880d;font-size:27px}.budget-card span{color:#7d8980;font-size:11px}

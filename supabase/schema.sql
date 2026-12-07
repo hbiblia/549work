@@ -319,6 +319,15 @@ begin
     ) then
     alter publication supabase_realtime add table public.project_messages;
   end if;
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+    and not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime'
+        and schemaname = 'public'
+        and tablename = 'project_notifications'
+    ) then
+    alter publication supabase_realtime add table public.project_notifications;
+  end if;
 end;
 $$;
 
@@ -354,10 +363,16 @@ grant select, insert on public.project_attachments to authenticated;
 grant select on public.project_attachments to anon;
 revoke all on public.project_notifications from anon, authenticated;
 grant select on public.project_notifications to authenticated;
+grant update (read_at) on public.project_notifications to authenticated;
 drop policy if exists "Clients can read their project notifications" on public.project_notifications;
 create policy "Clients can read their project notifications"
   on public.project_notifications for select to authenticated
   using (recipient_id = auth.uid());
+drop policy if exists "Recipients can mark their notifications read" on public.project_notifications;
+create policy "Recipients can mark their notifications read"
+  on public.project_notifications for update to authenticated
+  using (recipient_id = auth.uid())
+  with check (recipient_id = auth.uid());
 
 drop policy if exists "Anyone can view attachments for open projects" on public.project_attachments;
 create policy "Anyone can view attachments for open projects"

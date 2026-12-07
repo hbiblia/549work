@@ -186,6 +186,7 @@ import SiteHeader from '../components/SiteHeader.astro';
 			}
 			message.innerHTML=`¡Pedido publicado!${attachmentWarning} <a href="/">Ver proyectos</a>`;
 			message.className='message success';
+			window.dispatchEvent(new CustomEvent('549work:toast',{detail:{message:attachmentWarning?'El proyecto se publicó, pero hubo un problema con los archivos.':'¡Tu proyecto se publicó correctamente!'}}));
 			form.reset();fileList.textContent='Ningún archivo seleccionado.';setCategoryCost();
 		});
 		if(supabase){

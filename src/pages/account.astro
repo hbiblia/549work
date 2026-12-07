@@ -12,40 +12,44 @@ import Layout from '../layouts/Layout.astro';
 			<h1>¿Cómo quieres usar 549Work?</h1>
 			<p>Puedes elegir si usar tu cuenta para publicar proyectos o solo para trabajar como freelance.</p>
 		</section>
-		<div class="account-card">
-			<div id="loading" class="loading">Comprobando tu sesión…</div>
-			<section class="projects-shortcut" id="projects-shortcut" hidden>
-				<div><strong>Mis proyectos</strong><p>Consulta el estado, los pagos y las conversaciones de tus proyectos.</p></div>
-				<a href="/my-projects">Ver mis proyectos <span>→</span></a>
+		<div class="account-layout">
+			<aside class="account-sidebar" id="account-sidebar" hidden>
+				<section class="projects-shortcut">
+					<div><strong>Mis proyectos</strong><p>Estado, pagos y conversaciones.</p></div>
+					<a href="/my-projects">Ver mis proyectos <span>→</span></a>
+				</section>
+				<section class="projects-shortcut history-shortcut">
+					<div><strong>Historial</strong><p>Proyectos completados, cancelados o cerrados.</p></div>
+					<a href="/my-projects?view=history">Ver historial <span>→</span></a>
+				</section>
+			</aside>
+			<section class="account-card">
+				<div id="loading" class="loading">Comprobando tu sesión…</div>
+				<div id="login-panel" hidden>
+					<h2>Inicia sesión para cambiar tu modo</h2>
+					<p>Usa la misma cuenta con la que publicaste tus proyectos.</p>
+					<button class="primary-button" id="login">Continuar con Google</button>
+					<p id="login-error" class="error" aria-live="polite"></p>
+				</div>
+				<form id="mode-form" hidden>
+					<fieldset>
+						<legend>Tipo de cuenta</legend>
+						<label class="mode-option">
+							<input type="radio" name="account_type" value="client" />
+							<span class="mode-icon">⌂</span>
+							<span class="mode-copy"><strong>Cliente</strong><small>Puedo publicar y administrar pedidos.</small></span>
+						</label>
+						<label class="mode-option" id="freelancer-option">
+							<input type="radio" name="account_type" value="freelancer" />
+							<span class="mode-icon">✳</span>
+							<span class="mode-copy"><strong>Solo freelance</strong><small>No puedo publicar ni editar pedidos; puedo trabajar en los proyectos que acepte 549Work.</small></span>
+						</label>
+					</fieldset>
+					<div class="notice" id="mode-notice"></div>
+					<button class="primary-button" type="submit">Guardar modo</button>
+					<p class="save-message" id="save-message" aria-live="polite"></p>
+				</form>
 			</section>
-			<section class="projects-shortcut history-shortcut" id="history-shortcut" hidden>
-				<div><strong>Historial</strong><p>Consulta proyectos completados, cancelados o cerrados.</p></div>
-				<a href="/my-projects?view=history">Ver historial <span>→</span></a>
-			</section>
-			<div id="login-panel" hidden>
-				<h2>Inicia sesión para cambiar tu modo</h2>
-				<p>Usa la misma cuenta con la que publicaste tus proyectos.</p>
-				<button class="primary-button" id="login">Continuar con Google</button>
-				<p id="login-error" class="error" aria-live="polite"></p>
-			</div>
-			<form id="mode-form" hidden>
-				<fieldset>
-					<legend>Tipo de cuenta</legend>
-					<label class="mode-option" id="freelancer-option">
-						<input type="radio" name="account_type" value="client" />
-						<span class="mode-icon">⌂</span>
-						<span class="mode-copy"><strong>Cliente</strong><small>Puedo publicar y administrar pedidos.</small></span>
-					</label>
-					<label class="mode-option">
-						<input type="radio" name="account_type" value="freelancer" />
-						<span class="mode-icon">✳</span>
-						<span class="mode-copy"><strong>Solo freelance</strong><small>No puedo publicar ni editar pedidos; puedo trabajar en los proyectos que acepte 549Work.</small></span>
-					</label>
-				</fieldset>
-				<div class="notice" id="mode-notice"></div>
-				<button class="primary-button" type="submit">Guardar modo</button>
-				<p class="save-message" id="save-message" aria-live="polite"></p>
-			</form>
 		</div>
 	</main>
 	<script>
@@ -66,8 +70,7 @@ import Layout from '../layouts/Layout.astro';
 			loading.hidden=true;
 			loginPanel.hidden=!!user;
 			form.hidden=!user;
-			$('#projects-shortcut').hidden=!user;
-			$('#history-shortcut').hidden=!user;
+			$('#account-sidebar').hidden=!user;
 			if(!user)return;
 			const {data,error}=await supabase.from('marketplace_profiles').select('account_type').eq('user_id',user.id).maybeSingle();
 			if(error){$('#save-message').textContent=error.message;return;}
@@ -117,13 +120,14 @@ import Layout from '../layouts/Layout.astro';
 		if(supabase)supabase.auth.onAuthStateChange(()=>void showMode());
 	</script>
 	<style>
-		.account-page{--green:#14a800;--ink:#203128;--muted:#6b786f;--line:#e4eae5;max-width:900px;margin:auto;padding:0 24px 70px;font-family:'DM Sans',Arial,sans-serif;color:var(--ink)}
+		.account-page{--green:#14a800;--ink:#203128;--muted:#6b786f;--line:#e4eae5;max-width:1180px;margin:auto;padding:0 30px 70px;font-family:'DM Sans',Arial,sans-serif;color:var(--ink)}
 		.topbar{height:78px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}
 		.brand{display:flex;align-items:center;gap:10px;color:#173b2a;text-decoration:none;font-size:18px;font-weight:700}.brand img{width:48px;height:48px;object-fit:contain}.green{color:var(--green)}
 		.back-link{color:#59685e;font-size:13px;text-decoration:none}.back-link:hover{color:var(--green)}
 		.intro{padding:42px 0 22px}.eyebrow{color:#64736a;font:10px monospace;letter-spacing:1px}.intro h1{margin:12px 0 8px;color:#193728;font-size:34px;letter-spacing:-1px}.intro p{margin:0;color:var(--muted);font-size:14px;line-height:1.6}
-		.account-card{border:1px solid var(--line);border-radius:15px;background:white;padding:28px;box-shadow:0 6px 22px #173b2908}.loading{color:var(--muted);font-size:13px}
-		.projects-shortcut{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-bottom:24px;border:1px solid #dcebd8;border-radius:11px;background:#f6fbf4;padding:16px 18px}.projects-shortcut strong{color:#263d2c;font-size:14px}.projects-shortcut p{margin:5px 0 0;color:#718076;font-size:11px;line-height:1.5}.projects-shortcut a{flex:none;border-radius:99px;background:#14a800;padding:11px 15px;color:#fff;font-size:11px;font-weight:700;text-decoration:none}.projects-shortcut a:hover{background:#108e00}.projects-shortcut a span{margin-left:8px}
+		.account-layout{display:grid;grid-template-columns:250px minmax(0,1fr);gap:22px;align-items:start}.account-sidebar{display:grid;gap:13px}.account-sidebar[hidden]{display:none}
+		.account-card{min-height:270px;border:1px solid var(--line);border-radius:15px;background:white;padding:28px;box-shadow:0 6px 22px #173b2908}.loading{color:var(--muted);font-size:13px}
+		.projects-shortcut{display:grid;gap:14px;border:1px solid #dcebd8;border-radius:12px;background:#f6fbf4;padding:17px}.projects-shortcut strong{color:#263d2c;font-size:14px}.projects-shortcut p{margin:5px 0 0;color:#718076;font-size:11px;line-height:1.5}.projects-shortcut a{display:flex;align-items:center;justify-content:space-between;border-radius:99px;background:#14a800;padding:10px 12px;color:#fff;font-size:11px;font-weight:700;text-decoration:none}.projects-shortcut a:hover{background:#108e00}.projects-shortcut a span{margin-left:8px}
 		fieldset{display:grid;gap:12px;margin:0;border:0;padding:0}legend{margin-bottom:13px;font-size:14px;font-weight:700}
 		.mode-option{display:flex;align-items:center;gap:13px;border:1px solid #e3eae4;border-radius:11px;padding:16px;cursor:pointer;transition:.15s}
 		.mode-option:has(input:checked){border-color:#70c466;background:#f5fbf3;box-shadow:0 0 0 3px #14a80012}
@@ -135,6 +139,7 @@ import Layout from '../layouts/Layout.astro';
 		#login-panel h2{margin:0 0 8px;font-size:19px}#login-panel>p{color:var(--muted);font-size:12px}
 		.save-message{font-size:12px;line-height:1.6}.success{color:#16850d}.error{color:#b42318}
 		[hidden]{display:none!important}
-		@media(max-width:600px){.account-page{padding:0 15px 45px}.topbar{height:68px}.brand{font-size:16px}.brand img{width:42px;height:42px}.intro{padding:30px 0 18px}.intro h1{font-size:28px}.intro p{font-size:13px}.account-card{padding:20px 16px}.mode-option{padding:13px;gap:10px}.projects-shortcut{align-items:stretch;flex-direction:column}.projects-shortcut a{text-align:center}}
+		@media(max-width:760px){.account-page{padding:0 15px 45px}.topbar{height:68px}.brand{font-size:16px}.brand img{width:42px;height:42px}.intro{padding:30px 0 18px}.intro h1{font-size:28px}.intro p{font-size:13px}.account-layout{grid-template-columns:1fr;gap:13px}.account-sidebar{grid-template-columns:1fr 1fr}.projects-shortcut{padding:13px;gap:10px}.projects-shortcut a{font-size:10px;padding:10px}.account-card{min-height:0;padding:20px 16px}.mode-option{padding:13px;gap:10px}}
+		@media(max-width:430px){.account-sidebar{grid-template-columns:1fr}}
 	</style>
 </Layout>

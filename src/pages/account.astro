@@ -37,7 +37,7 @@ import Layout from '../layouts/Layout.astro';
 							<label>Nombre completo<input name="full_name" autocomplete="name" maxlength="100" required placeholder="Tu nombre" /></label>
 							<label>Correo electrónico<input name="email" type="email" disabled /></label>
 							<label>Teléfono <span class="optional">(opcional)</span><input name="phone" type="tel" autocomplete="tel" maxlength="30" placeholder="+1 555 000 0000" /></label>
-							<label>País <span class="optional">(opcional)</span><input name="country" autocomplete="country-name" maxlength="80" placeholder="Tu país" /></label>
+							<label>País <span class="optional">(opcional)</span><select name="country" autocomplete="country-name"><option value="">Selecciona tu país</option><option>Argentina</option><option>Australia</option><option>Bolivia</option><option>Brasil</option><option>Canadá</option><option>Chile</option><option>Colombia</option><option>Costa Rica</option><option>Cuba</option><option>Ecuador</option><option>El Salvador</option><option>España</option><option>Estados Unidos</option><option>Guatemala</option><option>Honduras</option><option>México</option><option>Nicaragua</option><option>Panamá</option><option>Paraguay</option><option>Perú</option><option>Puerto Rico</option><option>República Dominicana</option><option>Uruguay</option><option>Venezuela</option><option>Otro</option></select></label>
 							<label class="profile-wide">Sobre mí <span class="optional">(opcional)</span><textarea name="bio" rows="4" maxlength="500" placeholder="Cuéntanos brevemente sobre ti"></textarea></label>
 						</div>
 						<button class="primary-button" type="submit">Guardar perfil</button>

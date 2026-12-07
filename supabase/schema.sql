@@ -37,7 +37,10 @@ create table if not exists public.marketplace_profiles (
   display_name text,
   phone text,
   country text,
+  city text,
   bio text,
+  payment_verified boolean not null default false,
+  completed_projects integer not null default 0 check (completed_projects >= 0),
   paypal_merchant_id text,
   paypal_onboarded boolean not null default false,
   created_at timestamptz not null default now()
@@ -48,6 +51,9 @@ alter table public.marketplace_profiles
   add column if not exists display_name text,
   add column if not exists phone text,
   add column if not exists country text,
+  add column if not exists city text,
+  add column if not exists payment_verified boolean not null default false,
+  add column if not exists completed_projects integer not null default 0,
   add column if not exists bio text;
 alter table public.marketplace_profiles
   drop constraint if exists marketplace_profiles_account_type_check;

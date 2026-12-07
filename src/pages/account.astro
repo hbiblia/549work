@@ -8,29 +8,42 @@ import Layout from '../layouts/Layout.astro';
 			<a href="/" class="back-link">← Volver al tablón</a>
 		</header>
 		<section class="intro">
-			<div class="eyebrow">CONFIGURACIÓN DE CUENTA</div>
-			<h1>¿Cómo quieres usar 549Work?</h1>
-			<p>Puedes elegir si usar tu cuenta para publicar proyectos o solo para trabajar como freelance.</p>
+			<div class="eyebrow">TU ESPACIO EN 549WORK</div>
+			<h1>Mi cuenta</h1>
+			<p>Administra tu perfil, preferencias y proyectos desde un solo lugar.</p>
 		</section>
 		<div class="account-layout">
 			<aside class="account-sidebar" id="account-sidebar" hidden>
-				<section class="projects-shortcut">
-					<div><strong>Mis proyectos</strong><p>Estado, pagos y conversaciones.</p></div>
-					<a href="/my-projects">Ver mis proyectos <span>→</span></a>
-				</section>
-				<section class="projects-shortcut history-shortcut">
-					<div><strong>Historial</strong><p>Proyectos completados, cancelados o cerrados.</p></div>
-					<a href="/my-projects?view=history">Ver historial <span>→</span></a>
-				</section>
+				<nav class="side-navigation" aria-label="Secciones de Mi cuenta">
+					<button type="button" class="side-item selected" data-view="profile"><span>♙</span>Perfil</button>
+					<button type="button" class="side-item" data-view="settings"><span>⚙</span>Configuración</button>
+					<button type="button" class="side-item" data-view="projects"><span>▤</span>Mis proyectos</button>
+					<button type="button" class="side-item" data-view="history"><span>◷</span>Historial</button>
+				</nav>
 			</aside>
 			<section class="account-card">
 				<div id="loading" class="loading">Comprobando tu sesión…</div>
 				<div id="login-panel" hidden>
-					<h2>Inicia sesión para cambiar tu modo</h2>
-					<p>Usa la misma cuenta con la que publicaste tus proyectos.</p>
+					<h2>Inicia sesión para ver tu cuenta</h2>
+					<p>Usa Google para administrar tu perfil, proyectos y preferencias.</p>
 					<button class="primary-button" id="login">Continuar con Google</button>
 					<p id="login-error" class="error" aria-live="polite"></p>
 				</div>
+				<iframe id="projects-frame" title="Mis proyectos" hidden></iframe>
+				<section id="profile-panel" hidden>
+					<div class="section-heading"><div class="eyebrow">TU INFORMACIÓN</div><h2>Perfil</h2><p>Completa tus datos básicos para que podamos identificarte y contactarte.</p></div>
+					<form id="profile-form">
+						<div class="profile-fields">
+							<label>Nombre completo<input name="full_name" autocomplete="name" maxlength="100" required placeholder="Tu nombre" /></label>
+							<label>Correo electrónico<input name="email" type="email" disabled /></label>
+							<label>Teléfono <span class="optional">(opcional)</span><input name="phone" type="tel" autocomplete="tel" maxlength="30" placeholder="+1 555 000 0000" /></label>
+							<label>País <span class="optional">(opcional)</span><input name="country" autocomplete="country-name" maxlength="80" placeholder="Tu país" /></label>
+							<label class="profile-wide">Sobre mí <span class="optional">(opcional)</span><textarea name="bio" rows="4" maxlength="500" placeholder="Cuéntanos brevemente sobre ti"></textarea></label>
+						</div>
+						<button class="primary-button" type="submit">Guardar perfil</button>
+						<p id="profile-message" class="save-message" aria-live="polite"></p>
+					</form>
+				</section>
 				<form id="mode-form" hidden>
 					<fieldset>
 						<legend>Tipo de cuenta</legend>
@@ -61,7 +74,11 @@ import Layout from '../layouts/Layout.astro';
 		const loading=$('#loading');
 		const loginPanel=$('#login-panel');
 		const form=$('#mode-form') as HTMLFormElement;
+		const profilePanel=$('#profile-panel');
+		const profileForm=$('#profile-form') as HTMLFormElement;
+		const projectsFrame=$('#projects-frame') as HTMLIFrameElement;
 		let user:User|null=null;
+		let activeView='profile';
 		const freelanceEligible=(email:string|undefined)=>email?.trim().toLowerCase()==='hbiblia@gmail.com';
 		const showMode=async()=>{
 			if(!supabase){loading.textContent='No se pudo conectar con el servicio.';return;}
@@ -69,10 +86,23 @@ import Layout from '../layouts/Layout.astro';
 			user=sessionData.session?.user??null;
 			loading.hidden=true;
 			loginPanel.hidden=!!user;
-			form.hidden=!user;
 			$('#account-sidebar').hidden=!user;
+			profilePanel.hidden=!user||activeView!=='profile';
+			form.hidden=!user||activeView!=='settings';
+			projectsFrame.hidden=!user||!['projects','history'].includes(activeView);
 			if(!user)return;
-			const {data,error}=await supabase.from('marketplace_profiles').select('account_type').eq('user_id',user.id).maybeSingle();
+			const metadata=user.user_metadata??{};
+			const {data:profileData,error:profileError}=await supabase.from('marketplace_profiles').select('account_type,display_name,phone,country,bio').eq('user_id',user.id).maybeSingle();
+			if(profileError){$('#profile-message').textContent=profileError.message;}
+			else{
+				(profileForm.elements.namedItem('full_name') as HTMLInputElement).value=profileData?.display_name??metadata.full_name??metadata.name??'';
+				(profileForm.elements.namedItem('email') as HTMLInputElement).value=user.email??'';
+				(profileForm.elements.namedItem('phone') as HTMLInputElement).value=profileData?.phone??'';
+				(profileForm.elements.namedItem('country') as HTMLInputElement).value=profileData?.country??'';
+				(profileForm.elements.namedItem('bio') as HTMLTextAreaElement).value=profileData?.bio??'';
+			}
+			const data=profileData;
+			const error=profileError;
 			if(error){$('#save-message').textContent=error.message;return;}
 			const canFreelance=freelanceEligible(user.email);
 			$('#freelancer-option').hidden=!canFreelance;
@@ -82,6 +112,44 @@ import Layout from '../layouts/Layout.astro';
 				?'Tus pedidos ya publicados seguirán visibles. Para administrarlos o publicar nuevos, vuelve a modo Cliente.'
 				:'En modo Cliente puedes publicar y editar pedidos. Si cambias a Solo freelance, los pedidos abiertos que ya publicaste seguirán visibles.';
 		};
+		document.querySelectorAll<HTMLButtonElement>('.side-item').forEach(button=>button.addEventListener('click',()=>{
+			activeView=button.dataset.view??'settings';
+			document.querySelectorAll('.side-item').forEach(item=>item.classList.toggle('selected',item===button));
+			loginPanel.hidden=true;
+			profilePanel.hidden=!user||activeView!=='profile';
+			form.hidden=!user||activeView!=='settings';
+			projectsFrame.hidden=!user||!['projects','history'].includes(activeView);
+			if(activeView==='projects'||activeView==='history'){
+				const params=new URLSearchParams({embed:'1'});
+				if(activeView==='history')params.set('view','history');
+				projectsFrame.title=activeView==='history'?'Historial de proyectos':'Mis proyectos';
+				projectsFrame.src=`/my-projects?${params.toString()}`;
+			}
+		}));
+		profileForm.addEventListener('submit',async event=>{
+			event.preventDefault();
+			if(!supabase||!user)return;
+			const button=profileForm.querySelector<HTMLButtonElement>('button[type=submit]')!;
+			const message=$('#profile-message');
+			const values=new FormData(profileForm);
+			button.disabled=true;button.textContent='Guardando…';message.textContent='';
+			const {error}=await supabase.rpc('update_my_profile',{
+				p_display_name:String(values.get('full_name')??'').trim(),
+				p_phone:String(values.get('phone')??'').trim()||null,
+				p_country:String(values.get('country')??'').trim()||null,
+				p_bio:String(values.get('bio')??'').trim()||null,
+			});
+			button.disabled=false;button.textContent='Guardar perfil';
+			if(error){message.textContent=error.message;message.className='save-message error';return;}
+			message.textContent='Perfil actualizado correctamente.';
+			message.className='save-message success';
+		});
+		window.addEventListener('message',event=>{
+			if(event.origin!==window.location.origin||event.source!==projectsFrame.contentWindow)return;
+			if(event.data?.type==='my-projects-resize'&&Number.isFinite(event.data.height)){
+				projectsFrame.style.height=`${Math.max(460,Math.min(3000,Number(event.data.height)))}px`;
+			}
+		});
 		$('#login').addEventListener('click',async()=>{
 			if(!supabase)return;
 			const {error}=await supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo:window.location.href}});
@@ -125,9 +193,16 @@ import Layout from '../layouts/Layout.astro';
 		.brand{display:flex;align-items:center;gap:10px;color:#173b2a;text-decoration:none;font-size:18px;font-weight:700}.brand img{width:48px;height:48px;object-fit:contain}.green{color:var(--green)}
 		.back-link{color:#59685e;font-size:13px;text-decoration:none}.back-link:hover{color:var(--green)}
 		.intro{padding:42px 0 22px}.eyebrow{color:#64736a;font:10px monospace;letter-spacing:1px}.intro h1{margin:12px 0 8px;color:#193728;font-size:34px;letter-spacing:-1px}.intro p{margin:0;color:var(--muted);font-size:14px;line-height:1.6}
-		.account-layout{display:grid;grid-template-columns:250px minmax(0,1fr);gap:22px;align-items:start}.account-sidebar{display:grid;gap:13px}.account-sidebar[hidden]{display:none}
-		.account-card{min-height:270px;border:1px solid var(--line);border-radius:15px;background:white;padding:28px;box-shadow:0 6px 22px #173b2908}.loading{color:var(--muted);font-size:13px}
-		.projects-shortcut{display:grid;gap:14px;border:1px solid #dcebd8;border-radius:12px;background:#f6fbf4;padding:17px}.projects-shortcut strong{color:#263d2c;font-size:14px}.projects-shortcut p{margin:5px 0 0;color:#718076;font-size:11px;line-height:1.5}.projects-shortcut a{display:flex;align-items:center;justify-content:space-between;border-radius:99px;background:#14a800;padding:10px 12px;color:#fff;font-size:11px;font-weight:700;text-decoration:none}.projects-shortcut a:hover{background:#108e00}.projects-shortcut a span{margin-left:8px}
+		.account-layout{display:grid;grid-template-columns:250px minmax(0,1fr);gap:22px;align-items:start}.account-sidebar[hidden]{display:none}
+		.side-navigation{position:sticky;top:18px;display:grid;gap:6px;border:1px solid var(--line);border-radius:14px;background:#fff;padding:10px;box-shadow:0 5px 18px #173b2908}
+		.side-item{display:flex;align-items:center;gap:11px;border:0;border-radius:9px;background:transparent;padding:13px 12px;color:#5f6e63;font-size:12px;font-weight:600;text-align:left;cursor:pointer}
+		.side-item>span{display:grid;width:25px;height:25px;place-items:center;border-radius:7px;background:#f1f5f1;color:#758378;font-size:15px}
+		.side-item:hover{background:#f7faf6;color:#277d20}.side-item.selected{background:#eff8ed;color:#21851a}.side-item.selected>span{background:#dff1db;color:#21851a}
+		.account-card{min-height:270px;border:1px solid var(--line);border-radius:15px;background:white;padding:28px;box-shadow:0 6px 22px #173b2908}.account-card:has(#projects-frame:not([hidden])){padding:10px}.loading{color:var(--muted);font-size:13px}
+		.section-heading{margin-bottom:22px}.section-heading h2{margin:8px 0;color:#193728;font-size:23px}.section-heading p{margin:0;color:var(--muted);font-size:12px;line-height:1.6}
+		.profile-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-bottom:20px}.profile-fields label{display:grid;gap:7px;color:#4f5f54;font-size:12px;font-weight:600}.profile-fields input,.profile-fields textarea{width:100%;border:1px solid #dce5de;border-radius:8px;background:#fff;padding:12px;color:#293a30;font:400 13px inherit;outline:none}.profile-fields input:focus,.profile-fields textarea:focus{border-color:#79c46f;box-shadow:0 0 0 3px #14a80012}.profile-fields input:disabled{background:#f5f7f5;color:#7a877e}.profile-fields textarea{resize:vertical;min-height:95px}.profile-wide{grid-column:1/-1}.optional{color:#89948c;font-size:10px;font-weight:400}
+		#projects-frame{display:block;width:100%;height:720px;min-height:460px;border:0;border-radius:10px;background:#fff}
+		#projects-frame[hidden]{display:none}
 		fieldset{display:grid;gap:12px;margin:0;border:0;padding:0}legend{margin-bottom:13px;font-size:14px;font-weight:700}
 		.mode-option{display:flex;align-items:center;gap:13px;border:1px solid #e3eae4;border-radius:11px;padding:16px;cursor:pointer;transition:.15s}
 		.mode-option:has(input:checked){border-color:#70c466;background:#f5fbf3;box-shadow:0 0 0 3px #14a80012}
@@ -139,7 +214,7 @@ import Layout from '../layouts/Layout.astro';
 		#login-panel h2{margin:0 0 8px;font-size:19px}#login-panel>p{color:var(--muted);font-size:12px}
 		.save-message{font-size:12px;line-height:1.6}.success{color:#16850d}.error{color:#b42318}
 		[hidden]{display:none!important}
-		@media(max-width:760px){.account-page{padding:0 15px 45px}.topbar{height:68px}.brand{font-size:16px}.brand img{width:42px;height:42px}.intro{padding:30px 0 18px}.intro h1{font-size:28px}.intro p{font-size:13px}.account-layout{grid-template-columns:1fr;gap:13px}.account-sidebar{grid-template-columns:1fr 1fr}.projects-shortcut{padding:13px;gap:10px}.projects-shortcut a{font-size:10px;padding:10px}.account-card{min-height:0;padding:20px 16px}.mode-option{padding:13px;gap:10px}}
-		@media(max-width:430px){.account-sidebar{grid-template-columns:1fr}}
+		@media(max-width:760px){.account-page{padding:0 15px 45px}.topbar{height:68px}.brand{font-size:16px}.brand img{width:42px;height:42px}.intro{padding:30px 0 18px}.intro h1{font-size:28px}.intro p{font-size:13px}.account-layout{grid-template-columns:1fr;gap:13px}.side-navigation{position:static;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:6px}.side-item{justify-content:center;gap:6px;padding:10px 5px;font-size:10px}.side-item>span{width:22px;height:22px}.account-card{min-height:0;padding:20px 16px}.account-card:has(#projects-frame:not([hidden])){padding:6px}.mode-option{padding:13px;gap:10px}.profile-fields{grid-template-columns:1fr;gap:13px}.profile-wide{grid-column:auto}}
+		@media(max-width:430px){.side-item{flex-direction:column;gap:3px}}
 	</style>
 </Layout>

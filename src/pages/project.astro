@@ -19,6 +19,18 @@ import Layout from '../layouts/Layout.astro';
 						<span id="attachments-label">Ver archivos adjuntos</span><span class="toggle-icon">↗</span>
 					</button>
 				</section>
+				<section class="creator-card" id="creator-card" hidden>
+					<div class="creator-heading">
+						<img id="creator-avatar" alt="" hidden />
+						<div><div class="creator-eyebrow">INFORMACIÓN DEL CLIENTE</div><h2 id="creator-name"></h2></div>
+					</div>
+					<a class="creator-email" id="creator-email"></a>
+					<div class="creator-history">
+						<h3>Historial de proyectos <span id="creator-history-count"></span></h3>
+						<div id="creator-history-list"></div>
+					</div>
+					<p id="creator-message" class="creator-message" hidden></p>
+				</section>
 			</section>
 			<aside class="project-side">
 				<div class="budget-card"><small>Presupuesto ofrecido</small><strong id="budget"></strong><span>Precio fijo · USD</span></div>
@@ -103,12 +115,44 @@ import Layout from '../layouts/Layout.astro';
 			}
 			projectContainer.hidden=false;
 			state.hidden=true;
+			await loadCreator();
+		}
+		async function loadCreator(){
+			if(!supabase||!currentUser)return;
+			const {data:profile}=await supabase.from('marketplace_profiles').select('account_type').eq('user_id',currentUser.id).maybeSingle();
+			if(profile?.account_type!=='freelancer'||currentUser.email?.trim().toLowerCase()!=='hbiblia@gmail.com')return;
+			const card=$('#creator-card');
+			card.hidden=false;
+			$('#creator-message').hidden=false;
+			$('#creator-message').textContent='Cargando información del creador…';
+			const {data,error}=await supabase.rpc('get_project_creator',{p_project_id:projectId});
+			const creator=data?.[0];
+			if(error||!creator){
+				$('#creator-message').textContent=error?.message??'No se encontró información del creador.';
+				return;
+			}
+			$('#creator-message').hidden=true;
+			$('#creator-name').textContent=creator.display_name||'Cliente';
+			const email=$('#creator-email') as HTMLAnchorElement;
+			email.textContent=creator.creator_email||'Correo no disponible';
+			if(creator.creator_email)email.href=`mailto:${creator.creator_email}`;
+			const avatar=$('#creator-avatar') as HTMLImageElement;
+			if(creator.avatar_url){avatar.src=creator.avatar_url;avatar.hidden=false;}
+			const count=Number(creator.history_count)||0;
+			$('#creator-history-count').textContent=`(${count})`;
+			const history=Array.isArray(creator.project_history)?creator.project_history:[];
+			$('#creator-history-list').innerHTML=history.length?history.map((item:any)=>{
+				const status=item.status==='completed'?'Completado':item.status==='cancelled'?'Cancelado':item.status==='closed'?'Cerrado':item.status==='open'?'Publicado':item.status==='awaiting_payment'?'Esperando pago':'En trabajo';
+				const date=item.created_at?new Date(item.created_at).toLocaleDateString('es'):'';
+				return `<article class="creator-history-item"><div><strong>${safe(item.title)}</strong><small>${safe(item.category)}${date?` · ${safe(date)}`:''}</small></div><span>${safe(status)}</span></article>`;
+			}).join(''):'<p class="creator-empty">No hay proyectos anteriores completados o cerrados.</p>';
 		}
 		async function updateRole(){
 			if(!supabase)return;
 			acceptCard.hidden=true;loginCard.hidden=true;adminNote.hidden=true;
 			const {data:sessionData}=await supabase.auth.getSession();
 			currentUser=sessionData.session?.user??null;
+			if(currentUser)await loadCreator();
 			if(!currentUser){loginCard.hidden=false;return;}
 			const {data}=await supabase.from('marketplace_profiles').select('role').eq('user_id',currentUser.id).maybeSingle();
 			if(data?.role==='admin')acceptCard.hidden=false;
@@ -163,6 +207,7 @@ import Layout from '../layouts/Layout.astro';
 		.project-main,.budget-card,.accept-card,.login-card,.admin-note{border:1px solid var(--line);border-radius:15px;background:#fff;box-shadow:0 5px 20px #173b2908}
 		.project-main{padding:30px 34px}.project-meta{display:flex;align-items:center;gap:12px;color:#7a877e;font-size:12px}.category{border-radius:99px;background:#eff8ed;padding:7px 11px;color:#21851a;font-size:11px;font-weight:600}
 		h1{margin:17px 0 24px;color:#193728;font-size:32px;line-height:1.25;letter-spacing:-.8px;overflow-wrap:anywhere}.project-main h2{margin:24px 0 10px;font-size:16px}.description{margin:0;color:#526157;font-size:14px;line-height:1.85;white-space:pre-wrap;overflow-wrap:anywhere}
+		.creator-card{margin-top:28px;border:1px solid #dfe9df;border-radius:13px;background:#fbfdfb;padding:19px}.creator-card[hidden]{display:none}.creator-heading{display:flex;align-items:center;gap:12px}.creator-heading img{width:42px;height:42px;border-radius:50%;object-fit:cover}.creator-eyebrow{color:#718076;font:9px monospace;letter-spacing:.8px}.creator-heading h2{margin:4px 0 0;font-size:16px}.creator-email{display:inline-block;margin:12px 0;color:#21851a;font-size:12px;text-decoration:none}.creator-email:hover{text-decoration:underline}.creator-history{border-top:1px solid #e8eee8;margin-top:5px;padding-top:12px}.creator-history h3{display:flex;justify-content:space-between;margin:0 0 9px;font-size:12px}.creator-history h3 span{color:#7a877e;font-weight:500}.creator-history-item{display:flex;justify-content:space-between;gap:12px;border-top:1px solid #edf1ed;padding:10px 0}.creator-history-item>div{display:grid;gap:4px;min-width:0}.creator-history-item strong{overflow:hidden;color:#34443a;font-size:11px;text-overflow:ellipsis}.creator-history-item small{color:#7a877e;font-size:10px}.creator-history-item>span{flex:none;align-self:center;border-radius:99px;background:#eff8ed;padding:5px 8px;color:#397f32;font-size:9px}.creator-empty,.creator-message{margin:8px 0 0;color:#77847b;font-size:11px;line-height:1.5}
 		.attachments-section{margin-top:27px;padding-top:20px;border-top:1px solid #edf1ed}.attachments-toggle{display:flex;width:100%;align-items:center;justify-content:space-between;border:1px solid #e0e9e1;border-radius:9px;background:#f8fbf7;padding:13px 15px;color:#21851a;font-size:13px;font-weight:600;text-align:left;cursor:pointer}.attachments-toggle:hover{background:#f0f8ee}.toggle-icon{font-size:17px}
 		.attachment-image{width:160px;overflow:hidden;border:1px solid #e2e9e3;border-radius:10px;background:#fff;padding:0;text-align:left;cursor:zoom-in}.attachment-image img{display:block;width:100%;height:120px;object-fit:cover;background:#f3f6f3}.attachment-image span{display:block;overflow:hidden;padding:9px;font-size:11px;text-overflow:ellipsis;white-space:nowrap}
 		.attachment-file{display:flex;max-width:100%;align-items:center;overflow-wrap:anywhere;border:1px solid #e1e9e2;border-radius:9px;padding:12px 14px;color:#19850f;font-size:12px;text-decoration:none}.attachment-file:hover{background:#f3faf1}

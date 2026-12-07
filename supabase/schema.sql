@@ -34,12 +34,21 @@ create table if not exists public.marketplace_profiles (
   user_id uuid primary key references auth.users(id) on delete cascade,
   role text not null default 'member' check (role in ('member', 'admin')),
   account_type text not null default 'client',
+  display_name text,
+  phone text,
+  country text,
+  bio text,
   paypal_merchant_id text,
   paypal_onboarded boolean not null default false,
   created_at timestamptz not null default now()
 );
 alter table public.marketplace_profiles
   add column if not exists account_type text not null default 'client';
+alter table public.marketplace_profiles
+  add column if not exists display_name text,
+  add column if not exists phone text,
+  add column if not exists country text,
+  add column if not exists bio text;
 alter table public.marketplace_profiles
   drop constraint if exists marketplace_profiles_account_type_check;
 alter table public.marketplace_profiles
@@ -95,6 +104,125 @@ end;
 $$;
 revoke all on function public.set_my_account_type(text) from public, anon;
 grant execute on function public.set_my_account_type(text) to authenticated;
+
+create or replace function public.update_my_profile(
+  p_display_name text,
+  p_phone text default null,
+  p_country text default null,
+  p_bio text default null
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_user_id uuid := auth.uid();
+begin
+  if v_user_id is null then
+    raise exception 'Authentication required' using errcode = '28000';
+  end if;
+  if char_length(trim(coalesce(p_display_name, ''))) not between 2 and 100 then
+    raise exception 'El nombre debe tener entre 2 y 100 caracteres';
+  end if;
+  if p_phone is not null and char_length(p_phone) > 30 then
+    raise exception 'El teléfono es demasiado largo';
+  end if;
+  if p_country is not null and char_length(p_country) > 80 then
+    raise exception 'El país es demasiado largo';
+  end if;
+  if p_bio is not null and char_length(p_bio) > 500 then
+    raise exception 'La descripción no puede superar los 500 caracteres';
+  end if;
+  insert into public.marketplace_profiles (user_id, display_name, phone, country, bio)
+  values (v_user_id, trim(p_display_name), nullif(trim(p_phone), ''), nullif(trim(p_country), ''), nullif(trim(p_bio), ''))
+  on conflict (user_id) do update set
+    display_name = excluded.display_name,
+    phone = excluded.phone,
+    country = excluded.country,
+    bio = excluded.bio;
+  return true;
+end;
+$$;
+revoke all on function public.update_my_profile(text, text, text, text) from public, anon;
+grant execute on function public.update_my_profile(text, text, text, text) to authenticated;
+
+drop function if exists public.get_project_creator(uuid);
+create function public.get_project_creator(p_project_id uuid)
+returns table (
+  display_name text,
+  creator_email text,
+  avatar_url text,
+  history_count bigint,
+  project_history jsonb
+)
+language plpgsql
+security definer
+set search_path = public, auth, pg_temp
+as $$
+declare
+  v_user_id uuid := auth.uid();
+begin
+  if v_user_id is null then
+    raise exception 'Authentication required' using errcode = '28000';
+  end if;
+  if lower(coalesce(auth.jwt()->>'email', '')) <> 'hbiblia@gmail.com'
+    or not exists (
+      select 1 from public.marketplace_profiles
+      where user_id = v_user_id and account_type = 'freelancer'
+    ) then
+    raise exception 'La información del cliente solo está disponible en modo freelance';
+  end if;
+  return query
+  select
+    coalesce(
+      nullif(owner_profile.display_name, ''),
+      nullif(u.raw_user_meta_data->>'full_name', ''),
+      nullif(u.raw_user_meta_data->>'name', ''),
+      split_part(coalesce(u.email, 'Cliente'), '@', 1)
+    ),
+    u.email,
+    coalesce(
+      nullif(u.raw_user_meta_data->>'avatar_url', ''),
+      nullif(u.raw_user_meta_data->>'picture', '')
+    ),
+    (
+      select count(*)::bigint from public.projects past
+      where past.owner_id = p.owner_id
+        and past.id <> p.id
+        and past.status in ('completed', 'closed', 'cancelled', 'open', 'awaiting_payment', 'in_progress')
+    ),
+    coalesce((
+      select jsonb_agg(history_row.item order by history_row.created_at desc)
+      from (
+        select
+          jsonb_build_object(
+            'title', past.title,
+            'category', past.category,
+            'budget', past.budget,
+            'currency', past.currency,
+            'status', past.status,
+            'created_at', past.created_at
+          ) as item,
+          past.created_at
+        from public.projects past
+        where past.owner_id = p.owner_id
+          and past.id <> p.id
+          and past.status in ('completed', 'closed', 'cancelled', 'open', 'awaiting_payment', 'in_progress')
+        order by past.created_at desc
+        limit 5
+      ) history_row
+    ), '[]'::jsonb)
+  from public.projects p
+  join auth.users u on u.id = p.owner_id
+  left join public.marketplace_profiles owner_profile on owner_profile.user_id = p.owner_id
+  where p.id = p_project_id
+    and p.status = 'open'
+    and p.owner_id <> v_user_id;
+end;
+$$;
+revoke all on function public.get_project_creator(uuid) from public, anon;
+grant execute on function public.get_project_creator(uuid) to authenticated;
 
 create table if not exists public.project_interests (
   id uuid primary key default gen_random_uuid(),
@@ -663,6 +791,48 @@ end;
 $$;
 revoke all on function public.update_my_project(uuid, text, text, text, numeric) from public, anon;
 grant execute on function public.update_my_project(uuid, text, text, text, numeric) to authenticated;
+
+create or replace function public.delete_my_project(p_project_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_user_id uuid := auth.uid();
+begin
+  if v_user_id is null then
+    raise exception 'Authentication required' using errcode = '28000';
+  end if;
+  if not exists (
+    select 1 from public.marketplace_profiles
+    where user_id = v_user_id and account_type = 'client'
+  ) then
+    raise exception 'Cambia a modo Cliente para eliminar pedidos';
+  end if;
+  perform 1 from public.projects
+  where id = p_project_id and owner_id = v_user_id and status = 'open'
+  for update;
+  if not found then
+    raise exception 'Solo puedes eliminar pedidos propios que aún no hayan sido aceptados';
+  end if;
+
+  delete from storage.objects o
+  where o.bucket_id = 'project-attachments'
+    and o.name in (
+      select a.storage_path from public.project_attachments a
+      where a.project_id = p_project_id
+    );
+  delete from public.projects
+  where id = p_project_id and owner_id = v_user_id and status = 'open';
+  if not found then
+    raise exception 'El pedido cambió de estado y ya no se puede eliminar';
+  end if;
+  return true;
+end;
+$$;
+revoke all on function public.delete_my_project(uuid) from public, anon;
+grant execute on function public.delete_my_project(uuid) to authenticated;
 
 create index if not exists projects_public_listing_idx
   on public.projects (status, created_at desc);

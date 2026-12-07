@@ -1,9 +1,10 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import SiteHeader from '../components/SiteHeader.astro';
 ---
 <Layout title="Administración — 549Work">
+	<SiteHeader />
 	<main class="admin">
-		<header><a class="brand" href="/"><span class="mark">w.</span><span class="brand-word">549<span>work</span></span></a><a href="/">← Tablón público</a></header>
 		<section class="heading"><div class="eyebrow">ADMINISTRACIÓN</div><h1>Revisa las propuestas</h1><p>Al asignar un profesional, decide si el cliente paga un anticipo del 50% o el total. El proyecto comienza al confirmarse el pago.</p></section>
 		<div id="status" class="status" aria-live="polite">Comprobando acceso…</div>
 		<div id="proposals" class="proposals"></div>

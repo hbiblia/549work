@@ -1,5 +1,6 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import SiteHeader from '../components/SiteHeader.astro';
 
 const itchProfile = 'https://slam.itch.io/';
 const steamSearch = 'https://store.steampowered.com/search/?developer=549gamestudio';
@@ -123,15 +124,8 @@ if (!games.length) {
 games = [...games, ...steamGames];
 ---
 <Layout title="Proyectos personales — 549.GameStudio">
+	<SiteHeader />
 	<main class="games-page">
-		<header class="topbar">
-			<a class="brand" href="https://549gamestudio.com" aria-label="Ir a 549 Game Studio">
-				<img src="/brand-logo.png" alt="" />
-				<span>549<span class="green">work</span></span>
-			</a>
-			<a class="back-link" href="/">← Volver a 549Work</a>
-		</header>
-
 		<section class="intro">
 			<div class="eyebrow"><span></span>549.GAMESTUDIO · PROYECTOS PERSONALES</div>
 			<h1>Ideas que se convierten<br /><em>en proyectos.</em></h1>

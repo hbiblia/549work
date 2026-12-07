@@ -1,12 +1,10 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import SiteHeader from '../components/SiteHeader.astro';
 ---
 <Layout title="Proyecto — 549Work">
+	<SiteHeader />
 	<main class="project-page">
-		<header class="topbar">
-			<a class="brand" href="/"><img src="/brand-logo.png" alt="549 Game Studio" /><span>549<span class="green">work</span></span></a>
-			<a href="/" class="back-link">← Volver al tablón</a>
-		</header>
 		<div id="state" class="state" aria-live="polite">Cargando proyecto…</div>
 		<article id="project" class="project-layout" hidden>
 			<section class="project-main">

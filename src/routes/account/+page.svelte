@@ -26,6 +26,7 @@
 	let budgetVisibilityMessage = $state('');
 	let projectActionMessage = $state('');
 	let projectBusy = $state(false);
+	let detailProject = $state<Project | null>(null);
 	let editProject = $state<Project | null>(null);
 	let editValues = $state({ title: '', category: '', description: '', budget: 0 });
 	let editMessage = $state('');
@@ -112,6 +113,7 @@
 			: 'Los presupuestos solo serán visibles para ti como administrador.';
 	}
 	function openProjectEdit(project: Project) {
+		detailProject = null;
 		editProject = project;
 		editValues = { title: project.title, category: project.category, description: project.description, budget: Number(project.budget) };
 		editMessage = '';
@@ -140,6 +142,7 @@
 		const { error } = await supabase.rpc('delete_my_project', { p_project_id: project.id });
 		projectBusy = false;
 		if (error) { projectActionMessage = error.message; return; }
+		detailProject = null;
 		await loadAccount(user);
 	}
 	onMount(() => {
@@ -186,16 +189,9 @@
 								{@const stageIndex = project.status === 'completed' ? 3 : project.status === 'in_progress' ? 2 : ['awaiting_payment', 'in_progress'].includes(project.status) ? 1 : 0}
 								<article class="account-project">
 									<div class="account-project-meta"><span class="account-project-category">{project.category || 'Proyecto'}</span><span class="account-project-state" class:open={project.status === 'open'}>{statusLabel(project.status)}</span></div>
-									<h3>{project.title}</h3><p class="account-project-description">{project.description}</p>
+									<h3>{project.title}</h3><p class="account-project-summary">{project.description}</p>
 									<div class="account-project-footer"><strong>{money(Number(project.budget), project.currency)}</strong><span>Publicado el {new Date(project.created_at).toLocaleDateString('es')}</span></div>
-									<div class="account-project-progress" class:cancelled={closed} aria-label={`Estado: ${statusLabel(project.status)}`}>
-										<div class="progress-track"><span style={`width:${closed ? 0 : stageIndex / 3 * 100}%`}></span></div>
-										<div class="progress-labels">{#each projectStages as stage, index}<span class:reached={!closed && index <= stageIndex}>{stage}</span>{/each}</div>
-										{#if project.status === 'awaiting_payment'}<small>Esperando confirmación del pago inicial.</small>{:else if closed}<small>{statusLabel(project.status)}</small>{/if}
-									</div>
-									{#if project.status === 'open' && project.owner_id === user.id && accountType === 'client'}
-										<div class="account-project-actions"><button class="edit-project-action" onclick={() => openProjectEdit(project)}>Editar publicación</button><button class="delete-project-action" disabled={projectBusy} onclick={() => void deleteProject(project)}>{projectBusy ? 'Eliminando…' : 'Eliminar publicación'}</button></div>
-									{/if}
+									<button class="view-project-button" onclick={() => detailProject = project}>Ver publicación y progreso</button>
 								</article>
 							{/each}
 						</div>{/if}
@@ -212,6 +208,27 @@
 		</div>
 	{/if}
 </main>
+{#if detailProject}
+	{@const detailClosed = ['cancelled', 'closed'].includes(detailProject.status)}
+	{@const detailStageIndex = detailProject.status === 'completed' ? 3 : detailProject.status === 'in_progress' ? 2 : ['awaiting_payment', 'in_progress'].includes(detailProject.status) ? 1 : 0}
+	<div class="account-edit-overlay" role="presentation" onclick={(event) => { if (event.target === event.currentTarget) detailProject = null; }}>
+		<div class="account-edit-dialog project-detail-dialog" role="dialog" aria-modal="true" aria-labelledby="project-detail-title" tabindex="-1">
+			<button type="button" class="account-edit-close" aria-label="Cerrar" onclick={() => detailProject = null}>×</button>
+			<div class="eyebrow">{detailProject.category} · {statusLabel(detailProject.status)}</div>
+			<h2 id="project-detail-title">{detailProject.title}</h2>
+			<p class="detail-description">{detailProject.description}</p>
+			<div class="account-project-footer"><strong>{money(Number(detailProject.budget), detailProject.currency)}</strong><span>Publicado el {new Date(detailProject.created_at).toLocaleDateString('es')}</span></div>
+			<div class="account-project-progress" class:cancelled={detailClosed} aria-label={`Estado: ${statusLabel(detailProject.status)}`}>
+				<div class="progress-track"><span style={`width:${detailClosed ? 0 : detailStageIndex / 3 * 100}%`}></span></div>
+				<div class="progress-labels">{#each projectStages as stage, index}<span class:reached={!detailClosed && index <= detailStageIndex}>{stage}</span>{/each}</div>
+				{#if detailProject.status === 'awaiting_payment'}<small>Esperando confirmación del pago inicial.</small>{:else if detailClosed}<small>{statusLabel(detailProject.status)}</small>{/if}
+			</div>
+			{#if detailProject.status === 'open' && detailProject.owner_id === user?.id && accountType === 'client'}
+				<div class="account-project-actions"><button class="edit-project-action" onclick={() => openProjectEdit(detailProject!)}>Editar publicación</button><button class="delete-project-action" disabled={projectBusy} onclick={() => void deleteProject(detailProject!)}>{projectBusy ? 'Eliminando…' : 'Eliminar publicación'}</button></div>
+			{/if}
+		</div>
+	</div>
+{/if}
 {#if editProject}<div class="account-edit-overlay"><section class="account-edit-dialog"><button type="button" class="account-edit-close" aria-label="Cerrar" onclick={() => editProject = null}>×</button><div class="eyebrow">EDITAR PUBLICACIÓN</div><h2>Actualiza tu proyecto</h2><form onsubmit={saveProjectEdit}><label>Título<input bind:value={editValues.title} minlength="8" maxlength="160" required /></label><label>Categoría<select bind:value={editValues.category} required>{#each categories as category}<option>{category}</option>{/each}</select></label><label>Presupuesto (USD)<input bind:value={editValues.budget} type="number" min="1" max="10000000" step="0.01" required /></label><label>Descripción<textarea bind:value={editValues.description} minlength="20" maxlength="5000" rows="7" required></textarea></label><div class="account-edit-actions"><button type="button" class="edit-project-action" onclick={() => editProject = null}>Cancelar</button><button type="submit" class="primary-button" disabled={editBusy}>{editBusy ? 'Guardando…' : 'Guardar cambios'}</button></div>{#if editMessage}<p class="error" role="alert">{editMessage}</p>{/if}</form></section></div>{/if}
 
 <style>
@@ -219,5 +236,5 @@
 	@media(max-width:760px){.account-page{padding:0 15px 45px}.intro{padding:30px 0 18px}.intro h1{font-size:28px}.account-layout{grid-template-columns:1fr;gap:13px}.side-navigation{position:static;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:6px}.side-item{justify-content:center;gap:6px;padding:10px 5px;font-size:10px}.side-label{flex:none}.side-count{min-width:18px;padding:3px 5px}.account-card{min-height:0;padding:20px 16px}.profile-fields{grid-template-columns:1fr}.profile-wide{grid-column:auto}.projects-panel-top h2{font-size:20px}}
 	@media(max-width:430px){.side-item{flex-direction:column;gap:3px}.side-label{font-size:9px}}
 	.budget-visibility{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-top:28px;border-top:1px solid var(--line);padding-top:22px}.budget-visibility h2{margin:0;color:#193728;font-size:16px}.budget-visibility>div p{margin:5px 0 0;color:var(--muted);font-size:12px}.budget-visibility .save-message{flex-basis:100%;margin:0}
-	.account-project>p.account-project-description{display:block;min-height:0;overflow:visible;white-space:pre-wrap;overflow-wrap:anywhere;line-clamp:unset;-webkit-line-clamp:unset}.account-project-footer>span{color:var(--muted);font-size:11px}.account-project-progress{margin-top:16px;border:1px solid #e8eee8;border-radius:10px;background:#fbfdfb;padding:14px}.account-project-progress .progress-track{height:5px;margin:6px 7% 12px;border-radius:99px;background:#e7eee7;overflow:hidden}.account-project-progress .progress-track span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#73c769,#14a800)}.progress-labels{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;text-align:center}.progress-labels span{color:#98a39b;font-size:10px}.progress-labels span.reached{color:#21851a;font-weight:700}.account-project-progress>small{display:block;margin-top:10px;color:#9b6810;font-size:11px;text-align:center}.account-project-progress.cancelled .progress-labels span{opacity:.5}.account-project-actions,.account-edit-actions{display:flex;gap:9px;margin-top:14px}.account-project-actions button,.account-edit-actions button{border-radius:8px;padding:10px 13px;font-size:11px;font-weight:700;cursor:pointer}.edit-project-action{border:1px solid #cfe5ca;background:#f2f9f0;color:#16850e}.delete-project-action{border:1px solid #f0d0cc;background:#fff7f6;color:#b42318}.delete-project-action:disabled{opacity:.6;cursor:wait}.account-edit-overlay{position:fixed;z-index:1000;inset:0;display:grid;place-items:center;overflow:auto;background:#0d1b13a8;padding:20px}.account-edit-dialog{position:relative;width:min(100%,560px);max-height:90vh;overflow:auto;border-radius:16px;background:#fff;padding:28px;box-shadow:0 24px 70px #0003}.account-edit-dialog h2{margin:9px 0 20px;color:#193728}.account-edit-close{position:absolute;top:12px;right:14px;border:0;background:transparent;color:#526258;font-size:27px;cursor:pointer}.account-edit-dialog form{display:grid;gap:14px}.account-edit-dialog form>label{display:grid;gap:6px;color:#4f5f54;font-size:12px;font-weight:600}.account-edit-dialog input,.account-edit-dialog select,.account-edit-dialog textarea{width:100%;border:1px solid #dce5de;border-radius:8px;background:#fff;padding:11px 12px;color:#293a30;font:13px 'DM Sans',Arial,sans-serif}.account-edit-actions{justify-content:flex-end}.account-edit-actions .primary-button{margin:0}.account-edit-dialog .error{color:#b42318;font-size:12px}
+	.account-project>p.account-project-summary{display:-webkit-box;min-height:0;margin:0;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-box-orient:vertical;line-clamp:2;-webkit-line-clamp:2}.account-project-footer>span{color:var(--muted);font-size:11px}.view-project-button{width:100%;margin-top:13px;border:1px solid #cfe5ca;border-radius:8px;background:#f2f9f0;padding:10px 13px;color:#16850e;font-size:11px;font-weight:700;text-align:left;cursor:pointer}.account-project-progress{margin-top:16px;border:1px solid #e8eee8;border-radius:10px;background:#fbfdfb;padding:14px}.account-project-progress .progress-track{height:5px;margin:6px 7% 12px;border-radius:99px;background:#e7eee7;overflow:hidden}.account-project-progress .progress-track span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#73c769,#14a800)}.progress-labels{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;text-align:center}.progress-labels span{color:#98a39b;font-size:10px}.progress-labels span.reached{color:#21851a;font-weight:700}.account-project-progress>small{display:block;margin-top:10px;color:#9b6810;font-size:11px;text-align:center}.account-project-progress.cancelled .progress-labels span{opacity:.5}.account-project-actions,.account-edit-actions{display:flex;gap:9px;margin-top:14px}.account-project-actions button,.account-edit-actions button{border-radius:8px;padding:10px 13px;font-size:11px;font-weight:700;cursor:pointer}.edit-project-action{border:1px solid #cfe5ca;background:#f2f9f0;color:#16850e}.delete-project-action{border:1px solid #f0d0cc;background:#fff7f6;color:#b42318}.delete-project-action:disabled{opacity:.6;cursor:wait}.account-edit-overlay{position:fixed;z-index:1000;inset:0;display:grid;place-items:center;overflow:auto;background:#0d1b13a8;padding:20px}.account-edit-dialog{position:relative;width:min(100%,560px);max-height:90vh;overflow:auto;border-radius:16px;background:#fff;padding:28px;box-shadow:0 24px 70px #0003}.account-edit-dialog h2{margin:9px 0 20px;color:#193728}.account-edit-close{position:absolute;top:12px;right:14px;border:0;background:transparent;color:#526258;font-size:27px;cursor:pointer}.account-edit-dialog form{display:grid;gap:14px}.account-edit-dialog form>label{display:grid;gap:6px;color:#4f5f54;font-size:12px;font-weight:600}.account-edit-dialog input,.account-edit-dialog select,.account-edit-dialog textarea{width:100%;border:1px solid #dce5de;border-radius:8px;background:#fff;padding:11px 12px;color:#293a30;font:13px 'DM Sans',Arial,sans-serif}.account-edit-actions{position:sticky;bottom:-1px;justify-content:flex-end;background:#fff;padding:12px 0 0}.account-edit-actions .primary-button{margin:0}.account-edit-dialog .error{color:#b42318;font-size:12px}.project-detail-dialog .detail-description{white-space:pre-wrap;overflow-wrap:anywhere;color:#526258;font-size:13px;line-height:1.7}
 </style>

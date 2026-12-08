@@ -146,7 +146,7 @@
 							{#if notices.length}
 								{#each notices as notice (notice.id)}
 									<button class:unread={!notice.read_at} class="notification-item" type="button" onclick={() => void openNotice(notice)}>
-										<strong>{notice.title}</strong><span>{notice.message}</span><time>{new Date(notice.created_at).toLocaleString('es', { dateStyle: 'short', timeStyle: 'short' })}</time>
+										<strong>{notice.title}</strong><span>{notice.message}</span><time>{new Date(notice.created_at).toLocaleString(localeState.current === 'en' ? 'en-US' : 'es', { dateStyle: 'short', timeStyle: 'short' })}</time>
 									</button>
 								{/each}
 							{:else}<p class="notification-empty">{tr('Todavía no tienes notificaciones.', 'You have no notifications yet.')}</p>{/if}

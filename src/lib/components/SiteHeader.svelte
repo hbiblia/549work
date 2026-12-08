@@ -124,6 +124,7 @@
 		</a>
 	</div>
 	<nav class="site-nav" aria-label="Navegación principal">
+		<a href="/">Inicio</a>
 		<a class="personal-projects-link" href="/proyectos">Proyectos personales<span class="crown" aria-hidden="true">♛</span></a>
 		<a href="/account">Mi cuenta</a>
 		{#if points}<span class="points-pill">{points} puntos</span>{/if}

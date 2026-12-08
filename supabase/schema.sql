@@ -45,6 +45,16 @@ create table if not exists public.marketplace_profiles (
   paypal_onboarded boolean not null default false,
   created_at timestamptz not null default now()
 );
+
+create table if not exists public.marketplace_settings (
+  key text primary key,
+  value boolean not null default false,
+  updated_at timestamptz not null default now()
+);
+insert into public.marketplace_settings (key, value)
+values ('show_project_budgets', false)
+on conflict (key) do nothing;
+
 alter table public.marketplace_profiles
   add column if not exists account_type text not null default 'client';
 alter table public.marketplace_profiles
@@ -468,11 +478,30 @@ revoke all on function public.record_paypal_capture(text, text, numeric, text) f
 grant execute on function public.record_paypal_capture(text, text, numeric, text) to service_role;
 
 alter table public.marketplace_profiles enable row level security;
+alter table public.marketplace_settings enable row level security;
 alter table public.project_interests enable row level security;
 alter table public.project_payments enable row level security;
 revoke all on public.marketplace_profiles, public.project_interests, public.project_payments from anon, authenticated;
 grant select on public.marketplace_profiles, public.project_interests, public.project_payments to authenticated;
+grant select on public.marketplace_settings to anon, authenticated;
+grant insert, update on public.marketplace_settings to authenticated;
 grant insert on public.project_interests to authenticated;
+
+drop policy if exists "Anyone can read marketplace display settings" on public.marketplace_settings;
+create policy "Anyone can read marketplace display settings"
+  on public.marketplace_settings for select to anon, authenticated
+  using (key = 'show_project_budgets');
+drop policy if exists "Admins can manage marketplace display settings" on public.marketplace_settings;
+create policy "Admins can manage marketplace display settings"
+  on public.marketplace_settings for all to authenticated
+  using (
+    lower(coalesce(auth.jwt()->>'email', '')) = 'hbiblia@gmail.com'
+    or exists (select 1 from public.marketplace_profiles mp where mp.user_id = auth.uid() and mp.role = 'admin')
+  )
+  with check (
+    lower(coalesce(auth.jwt()->>'email', '')) = 'hbiblia@gmail.com'
+    or exists (select 1 from public.marketplace_profiles mp where mp.user_id = auth.uid() and mp.role = 'admin')
+  );
 
 drop policy if exists "Users can read own marketplace profile" on public.marketplace_profiles;
 create policy "Users can read own marketplace profile"

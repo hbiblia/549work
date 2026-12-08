@@ -15,6 +15,8 @@
 	let error = $state('');
 	let pointBalance = $state<number | null>(null);
 	let paymentNotice = $state('');
+	let showProjectBudgets = $state(false);
+	let isAdmin = $state(false);
 
 	const money = (amount: number, currency: string) => {
 		try { return new Intl.NumberFormat('es', { style: 'currency', currency, maximumFractionDigits: 0 }).format(amount); }
@@ -83,8 +85,18 @@
 
 			const { data: sessionData } = await supabase.auth.getSession();
 			if (sessionData.session?.user) {
+				const [{ data: profile }, { data: setting }] = await Promise.all([
+					supabase.from('marketplace_profiles').select('role').eq('user_id', sessionData.session.user.id).maybeSingle(),
+					supabase.from('marketplace_settings').select('value').eq('key', 'show_project_budgets').maybeSingle(),
+				]);
+				if (!active) return;
+				isAdmin = profile?.role === 'admin' || sessionData.session.user.email?.trim().toLowerCase() === 'hbiblia@gmail.com';
+				showProjectBudgets = setting?.value === true;
 				const { data: points } = await supabase.rpc('get_my_monthly_points');
 				if (active && points !== null) pointBalance = Number(points);
+			} else {
+				const { data: setting } = await supabase.from('marketplace_settings').select('value').eq('key', 'show_project_budgets').maybeSingle();
+				if (active) showProjectBudgets = setting?.value === true;
 			}
 		})();
 		return () => { active = false; };
@@ -120,7 +132,7 @@
 						<div class="meta"><span class="tag">{project.category}</span><span class="available">Disponible</span><time>{published(project.created_at)}</time></div>
 						<h2>{project.title}</h2>
 						<p class="description">{project.description}</p>
-						<div class="card-bottom"><span>{project.project_attachments?.length ? `▧ ${project.project_attachments.length} archivos de referencia` : 'Proyecto disponible'}</span><strong>{money(Number(project.budget), project.currency)}</strong></div>
+						<div class="card-bottom"><span>{project.project_attachments?.length ? `▧ ${project.project_attachments.length} archivos de referencia` : 'Proyecto disponible'}</span>{#if showProjectBudgets || isAdmin}<strong>{money(Number(project.budget), project.currency)}</strong>{/if}</div>
 						<a class="details-link" href={`/project?id=${encodeURIComponent(project.id)}`}>Ver proyecto <span>→</span></a>
 					</article>
 				{/each}
@@ -140,7 +152,7 @@
 	.project-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.project-card{display:flex;min-width:0;flex-direction:column;border:1px solid #e3eae4;border-radius:14px;background:white;padding:20px;transition:.18s}.project-card:hover{transform:translateY(-2px);border-color:#b8dcb2;box-shadow:0 9px 24px #173b2912}
 	.meta{display:flex;align-items:center;gap:9px;color:#89958c;font-size:10px}.tag{border-radius:99px;background:#eff8ed;padding:6px 10px;color:#21851a;font-size:10px;font-weight:600}.available{border-radius:99px;background:#f3f5f3;padding:6px 10px;color:#68766c}.meta time{margin-left:auto}
 	.project-card h2{margin:14px 0 8px;color:#203128;font-size:17px;line-height:1.4}.description{display:-webkit-box;min-height:60px;margin:0;overflow:hidden;color:#6b796f;font-size:12px;line-height:1.7;-webkit-box-orient:vertical;line-clamp:3;-webkit-line-clamp:3;white-space:pre-line}
-	.card-bottom{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:16px;border-top:1px solid #edf1ed;padding-top:13px;color:#718076;font-size:10px}.card-bottom strong{color:#16880d;font-size:16px}
+	.card-bottom{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:auto;border-top:1px solid #edf1ed;padding-top:13px;color:#718076;font-size:10px}.card-bottom strong{color:#16880d;font-size:16px}
 	.details-link{display:flex;justify-content:space-between;margin-top:12px;border-radius:8px;background:#f2f9f0;padding:11px 13px;color:#16850e;font-size:12px;font-weight:600;text-decoration:none}.details-link:hover{background:#e8f5e5}.details-link span{font-size:16px}
 	.state,.empty{padding:42px 16px;color:#748278;text-align:center}.error{color:#b42318}.empty{border:1px dashed #dce7dc;border-radius:12px}.empty>span{color:#14a800;font-size:26px}.empty h2{margin:8px 0;color:#203128;font-size:17px}.empty p{font-size:12px}.publish-button{display:inline-flex;margin-top:10px;border-radius:999px;background:#14a800;padding:11px 16px;color:white;font-size:12px;font-weight:700;text-decoration:none}
 	.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}

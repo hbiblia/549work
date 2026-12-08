@@ -5,7 +5,7 @@ html,body{margin:0;min-height:100%;font-family:'DM Sans',Arial,sans-serif;color:
 body{-webkit-user-select:none;user-select:none}
 input,textarea,[contenteditable=true]{-webkit-user-select:text;user-select:text}
 button,input,select,textarea{font:inherit}
-html{scrollbar-color:#86c97c #f0f5ef;scrollbar-width:thin}
+html{overflow-y:scroll;scrollbar-gutter:stable;scrollbar-color:#86c97c #f0f5ef;scrollbar-width:thin}
 ::-webkit-scrollbar{width:10px;height:10px}
 ::-webkit-scrollbar-track{background:#f0f5ef}
 ::-webkit-scrollbar-thumb{border:2px solid #f0f5ef;border-radius:999px;background:#86c97c}

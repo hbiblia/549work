@@ -161,7 +161,7 @@
 {#if toastMessage}<div class="site-toast" class:info={toastKind === 'info'} role="status" aria-live="polite">{toastMessage}</div>{/if}
 
 <style>
-	.site-header{position:sticky;top:0;z-index:50;box-sizing:border-box;display:flex;width:100%;height:76px;align-items:center;justify-content:space-between;padding:0 max(28px,calc((100vw - 1280px)/2));border-bottom:1px solid #e7ece7;background:#ffffffed;backdrop-filter:blur(14px)}
+	.site-header{position:sticky;top:0;z-index:50;box-sizing:border-box;display:flex;width:100%;height:76px;align-items:center;justify-content:space-between;padding:0 max(28px,calc((100vw - 1280px)/2));border-bottom:0;background:#ffffffed;backdrop-filter:blur(14px);box-shadow:none}
 	.site-brand{display:flex;flex-shrink:0;align-items:center;gap:10px}.brand-image-link{display:flex;align-items:center}.brand-image-link img{display:block;width:52px;height:52px;object-fit:contain}
 	.brand-copy{display:grid;gap:1px;text-decoration:none}.brand-word{font-family:'Skranji',cursive;font-size:35px;font-weight:400;line-height:.95;letter-spacing:0}.brand-black{color:#151515}.brand-red{color:#e03131}.brand-green{color:#14a800}.brand-copy small{margin-left:2px;color:#77847b;font-size:8px;font-weight:500;letter-spacing:.8px;line-height:1.2}
 	.site-nav{display:flex;align-items:center;gap:clamp(14px,2vw,26px)}.site-nav>a{color:#34463a;font-size:12px;font-weight:500;text-decoration:none;white-space:nowrap}.site-nav>a:not(.publish-link){position:relative;border-radius:8px;padding:10px 11px}.site-nav>a:not(.publish-link):hover{background:#f2f8f0;color:#14a800}

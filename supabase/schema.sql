@@ -424,6 +424,18 @@ create policy "Anyone can read project attachments"
   on storage.objects for select to anon, authenticated
   using (bucket_id = 'project-attachments');
 
+drop policy if exists "Project owners can delete own project attachments" on storage.objects;
+create policy "Project owners can delete own project attachments"
+  on storage.objects for delete to authenticated
+  using (
+    bucket_id = 'project-attachments'
+    and (storage.foldername(name))[1] = auth.uid()::text
+    and exists (
+      select 1 from public.marketplace_profiles mp
+      where mp.user_id = auth.uid() and mp.account_type = 'client'
+    )
+  );
+
 create unique index if not exists one_active_paypal_order_per_project
   on public.project_payments (project_id)
   where status in ('created', 'approved');
@@ -872,12 +884,6 @@ begin
     raise exception 'Solo puedes eliminar pedidos propios que aún no hayan sido aceptados';
   end if;
 
-  delete from storage.objects o
-  where o.bucket_id = 'project-attachments'
-    and o.name in (
-      select a.storage_path from public.project_attachments a
-      where a.project_id = p_project_id
-    );
   delete from public.projects
   where id = p_project_id and owner_id = v_user_id and status = 'open';
   if not found then

@@ -14,8 +14,8 @@
 	let channel: ReturnType<NonNullable<typeof supabase>['channel']> | null = null;
 	let authSubscription: { unsubscribe: () => void } | null = null;
 	let subscriptionUserId = '';
-	const isHome = $derived(page.url.pathname === '/');
 	const points = $derived(page.url.searchParams.get('points'));
+	const userName = $derived(user?.user_metadata?.full_name || user?.user_metadata?.name || user?.email?.split('@')[0] || 'Usuario');
 
 	function toast(message: string, kind: 'success' | 'info' = 'success') {
 		toastMessage = message;
@@ -129,7 +129,7 @@
 		<a href="/account">Mi cuenta</a>
 		{#if points}<span class="points-pill">{points} puntos</span>{/if}
 		<a class="publish-link" href="/publish"><span>Publicar un pedido</span><b>＋</b></a>
-		{#if isHome && authReady && user}<button type="button" class="signout" onclick={signOut}>Salir</button>{/if}
+		{#if authReady && user}<span class="user-name" title={userName}>{userName}</span><button type="button" class="signout" onclick={signOut}>Salir</button>{/if}
 		{#if user}
 			<div class="notification-wrap">
 				<button class="notification-button" type="button" aria-label="Notificaciones" aria-expanded={isOpen} onclick={() => { isOpen = !isOpen; if (isOpen) void loadNotifications(); }}>
@@ -166,10 +166,11 @@
 	.publish-link{display:inline-flex;min-height:44px;align-items:center;justify-content:center;gap:12px;border-radius:999px;background:#14a800;padding:0 19px;box-shadow:0 4px 12px #14a80020;color:white!important;font-size:12px;font-weight:600}.publish-link:hover{background:#108d00}.publish-link b{font-size:15px}
 	.points-pill{border:1px solid #d6ead1;border-radius:999px;background:#f1f9ef;padding:9px 13px;color:#247e1b;font-size:10px;font-weight:700;white-space:nowrap}
 	.signout{min-height:42px;border:1px solid #e1e9e2;border-radius:999px;background:#f7faf7;padding:0 15px;color:#405448;font-size:11px;white-space:nowrap;cursor:pointer}
+	.user-name{max-width:150px;overflow:hidden;color:#34463a;font-size:11px;font-weight:600;text-overflow:ellipsis;white-space:nowrap}
 	.notification-wrap{position:relative}.notification-button{position:relative;display:grid;width:40px;height:40px;place-items:center;border:1px solid #e1e9e2;border-radius:50%;background:white;color:#435448;font-size:20px;cursor:pointer}.notification-button:hover{background:#f2f8f0;color:#16850e}.notification-button i{position:absolute;top:-3px;right:-4px;display:grid;min-width:17px;height:17px;place-items:center;border:2px solid white;border-radius:99px;background:#e34b45;padding:0 3px;color:white;font-size:9px;font-style:normal}
 	.notification-panel{position:absolute;top:calc(100% + 13px);right:-5px;z-index:60;width:min(360px,calc(100vw - 30px));overflow:hidden;border:1px solid #e2e9e3;border-radius:13px;background:white;box-shadow:0 16px 40px #173b2926}.notification-panel-heading{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #edf1ed;padding:14px 16px;color:#23372a;font-size:13px}.notification-panel-heading button{border:0;background:none;color:#16850e;font-size:10px;font-weight:600;cursor:pointer}.notification-list{max-height:360px;overflow:auto}.notification-empty{margin:0;padding:24px 16px;color:#748178;font-size:11px;text-align:center}.notification-item{display:grid;width:100%;gap:5px;border:0;border-bottom:1px solid #f0f3f0;background:white;padding:13px 16px;text-align:left;cursor:pointer}.notification-item:hover,.notification-item.unread{background:#f5faf3}.notification-item strong{color:#25382b;font-size:11px}.notification-item span{color:#66756a;font-size:10px;line-height:1.5}.notification-item time{color:#909a92;font-size:9px}
 	.site-toast{position:fixed;right:24px;bottom:24px;z-index:1000;max-width:min(420px,calc(100vw - 32px));border:1px solid #cbe6c4;border-radius:12px;background:#f2f8f0;padding:14px 18px;color:#245d20;font-size:13px;font-weight:600;box-shadow:0 10px 32px #173b2926;animation:toast-in .2s ease-out}.site-toast.info{border-color:#d9e5ef;background:#f3f8fc;color:#365b78}
 	@keyframes toast-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
 	@media(max-width:820px){.site-header{padding:0 18px}.site-nav{gap:10px}.publish-link{padding-right:14px;padding-left:14px}}
-	@media(max-width:720px){.site-header{height:68px;padding:0 15px}.site-brand{gap:7px}.brand-image-link img{width:43px;height:43px}.brand-word{font-size:30px}.brand-copy small{font-size:7px}.site-nav{gap:5px}.site-nav>a:not(.publish-link){display:none}.publish-link{min-height:40px;padding:0 12px;font-size:10px}.points-pill{padding:8px 10px;font-size:9px}.signout{min-height:38px;padding:0 10px;font-size:9px}.notification-button{width:35px;height:35px;font-size:18px}.notification-panel{right:-10px}.site-toast{right:16px;bottom:16px}}
+	@media(max-width:720px){.site-header{height:68px;padding:0 15px}.site-brand{gap:7px}.brand-image-link img{width:43px;height:43px}.brand-word{font-size:30px}.brand-copy small{font-size:7px}.site-nav{gap:5px}.site-nav>a:not(.publish-link){display:none}.publish-link{min-height:40px;padding:0 12px;font-size:10px}.points-pill{padding:8px 10px;font-size:9px}.user-name{max-width:78px;font-size:9px}.signout{min-height:38px;padding:0 10px;font-size:9px}.notification-button{width:35px;height:35px;font-size:18px}.notification-panel{right:-10px}.site-toast{right:16px;bottom:16px}}
 </style>

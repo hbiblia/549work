@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	const itchProfile = 'https://slam.itch.io/';
 	const steamSearch = 'https://store.steampowered.com/search/?developer=549gamestudio';
 	type Game = { id: string; title: string; url: string; image: string; description: string; price: string; genre: string; platform: string; source: 'itch.io' | 'Steam' };
 	const fallback: Game[] = [
+		{ id:'steam-364850',title:'StartBolita',url:'https://store.steampowered.com/app/364850/StartBolita/',image:'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/364850/header.jpg',description:'Un desafiante juego de puzles inspirado en Sokoban. Resuelve niveles cada vez más complejos.',price:'$4.99',genre:'Puzzle · Indie',platform:'Windows · macOS · Linux',source:'Steam' },
 		{ id:'5468024',title:'Sprout - Grow your goals. One quest at a time.',url:'https://slam.itch.io/sprout',image:'https://img.itch.zone/aW1nLzMyOTY0OTI4LnBuZw==/315x250%23c/GM1Yll.png',description:'Grow your goals. One quest at a time.',price:'',genre:'',platform:'Android',source:'itch.io' },
 		{ id:'5418105',title:'Sonara',url:'https://slam.itch.io/sonara',image:'https://img.itch.zone/aW1nLzMyNjQwMDY5LnBuZw==/315x250%23c/OAQcQA.png',description:'',price:'$2.99',genre:'',platform:'Windows',source:'itch.io' },
 		{ id:'5415603',title:'SafeRing — Call Control and Link Protection',url:'https://slam.itch.io/safering',image:'https://img.itch.zone/aW1nLzMyNjI0MDE0LnBuZw==/315x250%23c/E2Mb%2FR.png',description:'Protección para llamadas y enlaces.',price:'$1.99',genre:'',platform:'Android',source:'itch.io' },
@@ -15,32 +15,6 @@
 		{ id:'29379',title:'Box',url:'https://slam.itch.io/box',image:'https://img.itch.zone/aW1hZ2UvMjkzNzkvMTIyNTg2LnBuZw==/315x250%23c/O1v%2FxL.png',description:'Rápido rápido debes escapar de varios cuartos antes de que se termine el tiempo.',price:'',genre:'Puzzle',platform:'',source:'itch.io' },
 	];
 	let games = $state<Game[]>(fallback);
-	function decode(value: string) {
-		const el = document.createElement('textarea'); el.innerHTML = value.replace(/<[^>]*>/g, '');
-		return el.value.trim();
-	}
-	onMount(() => {
-		let active = true;
-		void (async () => {
-			try {
-				const response = await fetch(itchProfile, { signal: AbortSignal.timeout(8000) });
-				if (!response.ok) throw new Error('itch.io not available');
-				const html = await response.text();
-				const gridStart = html.indexOf('class="game_grid_widget base_widget user_game_grid"');
-				const collectionsStart = html.indexOf('<section class="collections"');
-				const chunk = gridStart >= 0 ? html.slice(gridStart, collectionsStart > gridStart ? collectionsStart : undefined) : '';
-				const cells = [...chunk.matchAll(/<div data-game_id="(\d+)" class="game_cell[\s\S]*?(?=<div data-game_id="|$)/g)];
-				const liveGames = cells.flatMap((match) => {
-					const id = match[1], item = match[0];
-					const link = item.match(/<a href="(https:\/\/slam\.itch\.io\/[^"]+)" class="title game_link"[^>]*>([\s\S]*?)<\/a>/);
-					if (!link) return [];
-					return [{ id, title: decode(link[2]), url: link[1], image: item.match(/data-lazy_src="([^"]+)"/)?.[1] ?? '', description: decode(item.match(/<div[^>]*class="game_text"[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? ''), price: decode(item.match(/<div class="price_value">([\s\S]*?)<\/div>/)?.[1] ?? ''), genre: decode(item.match(/<div class="game_genre">([\s\S]*?)<\/div>/)?.[1] ?? ''), platform: decode(item.match(/<span class="web_flag">([\s\S]*?)<\/span>/)?.[1] ?? ''), source: 'itch.io' as const }];
-				});
-				if (active && liveGames.length) games = liveGames;
-			} catch { /* Keep the bundled project list visible when itch.io blocks browser requests. */ }
-		})();
-		return () => { active = false; };
-	});
 </script>
 
 <svelte:head><title>Proyectos personales — 549.GameStudio</title><meta name="description" content="Juegos, herramientas y experimentos creados por 549.GameStudio." /></svelte:head>

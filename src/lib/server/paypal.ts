@@ -10,6 +10,7 @@ export const config = {
 	paypalClientSecret: runtimeEnv.PAYPAL_CLIENT_SECRET ?? '',
 	paypalMode: runtimeEnv.PAYPAL_MODE === 'live' ? 'live' : 'sandbox',
 	partnerAttributionId: runtimeEnv.PAYPAL_PARTNER_ATTRIBUTION_ID ?? '',
+	partnerMerchantId: runtimeEnv.PAYPAL_PARTNER_MERCHANT_ID ?? '',
 	webhookId: runtimeEnv.PAYPAL_WEBHOOK_ID ?? '',
 	siteUrl: runtimeEnv.PUBLIC_SITE_URL ?? import.meta.env.PUBLIC_SITE_URL ?? '',
 };

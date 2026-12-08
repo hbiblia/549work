@@ -33,6 +33,42 @@ export const POST = async ({ request }: { request: Request }) => {
 				console.error('PayPal webhook could not update project', error);
 				return json({ error: 'No se pudo aplicar el pago al proyecto.' }, { status: 500 });
 			}
+		} else if (event.event_type === 'MERCHANT.ONBOARDING.COMPLETED') {
+			const resource = event.resource ?? {};
+			const sellerMerchantId = String(resource.merchant_id ?? '');
+			const trackingId = String(resource.tracking_id ?? '');
+			if (sellerMerchantId && trackingId) {
+				if (!config.partnerMerchantId) return json({ error: 'Falta configurar PAYPAL_PARTNER_MERCHANT_ID.' }, { status: 503 });
+				const statusResponse = await fetch(
+					`${paypalBase}/v1/customer/partners/${encodeURIComponent(config.partnerMerchantId)}/merchant-integrations/${encodeURIComponent(sellerMerchantId)}`,
+					{ headers: paypalHeaders(accessToken) },
+				);
+				const merchant = await statusResponse.json();
+				if (!statusResponse.ok) {
+					console.error('PayPal onboarding webhook status lookup failed', merchant);
+					return json({ error: 'No se pudo verificar el onboarding del vendedor.' }, { status: 502 });
+				}
+				if (merchant.tracking_id === trackingId && merchant.payments_receivable === true && merchant.primary_email_confirmed === true) {
+					const { error } = await getSupabaseAdmin().from('marketplace_profiles')
+						.update({ paypal_merchant_id: sellerMerchantId, paypal_onboarded: true })
+						.eq('user_id', trackingId);
+					if (error) {
+						console.error('PayPal onboarding webhook could not update seller', error);
+						return json({ error: 'No se pudo guardar el onboarding del vendedor.' }, { status: 500 });
+					}
+				}
+			}
+		} else if (event.event_type === 'MERCHANT.PARTNER-CONSENT.REVOKED') {
+			const sellerMerchantId = String(event.resource?.merchant_id ?? '');
+			if (sellerMerchantId) {
+				const { error } = await getSupabaseAdmin().from('marketplace_profiles')
+					.update({ paypal_onboarded: false })
+					.eq('paypal_merchant_id', sellerMerchantId);
+				if (error) {
+					console.error('PayPal consent-revoked webhook could not update seller', error);
+					return json({ error: 'No se pudo actualizar el estado del vendedor.' }, { status: 500 });
+				}
+			}
 		}
 		return json({ received: true }, { headers: { 'Cache-Control': 'no-store' } });
 	} catch (error) {

@@ -26,6 +26,11 @@
 	let showProjectBudgets = $state(false);
 	let savingBudgetVisibility = $state(false);
 	let budgetVisibilityMessage = $state('');
+	let paypalOnboarded = $state(false);
+	let paypalBusy = $state(false);
+	let paypalMessage = $state('');
+	let paypalMessageError = $state(false);
+	let paypalConsent = $state(false);
 	let projectActionMessage = $state('');
 	let projectBusy = $state(false);
 	let pendingDeleteProject = $state<Project | null>(null);
@@ -45,13 +50,14 @@
 	async function loadAccount(current: User) {
 		if (!supabase) return;
 		const [profileResult, projectResult, settingResult] = await Promise.all([
-			supabase.from('marketplace_profiles').select('account_type,display_name,phone,country,bio').eq('user_id', current.id).maybeSingle(),
+			supabase.from('marketplace_profiles').select('account_type,display_name,phone,country,bio,paypal_onboarded').eq('user_id', current.id).maybeSingle(),
 			supabase.from('projects').select('id,owner_id,title,category,description,budget,currency,status,created_at').or(`owner_id.eq.${current.id},assigned_professional_id.eq.${current.id}`).order('created_at', { ascending: false }),
 			freelanceAllowed
 				? supabase.from('marketplace_settings').select('value').eq('key', 'show_project_budgets').maybeSingle()
 				: Promise.resolve({ data: null, error: null }),
 		]);
 		showProjectBudgets = settingResult.data?.value === true;
+		paypalOnboarded = profileResult.data?.paypal_onboarded === true;
 		profileMessage = profileResult.error?.message ?? '';
 		if (profileResult.data) {
 			profile = {
@@ -115,6 +121,70 @@
 			? 'Los presupuestos ahora son visibles para todos.'
 			: 'Los presupuestos solo serán visibles para ti como administrador.';
 	}
+	async function connectPayPal() {
+		if (!supabase || !user || paypalBusy) return;
+		paypalBusy = true;
+		paypalMessage = '';
+		paypalMessageError = false;
+		try {
+			const { data } = await supabase.auth.getSession();
+			const token = data.session?.access_token;
+			if (!token) throw new Error(tr('Tu sesión expiró. Inicia sesión de nuevo.', 'Your session expired. Please sign in again.'));
+			const response = await fetch('/api/paypal/onboarding/start', {
+				method: 'POST',
+				headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+				body: JSON.stringify({ shareDataConsent: paypalConsent }),
+			});
+			const result = await response.json();
+			if (!response.ok) throw new Error(result.error || tr('No se pudo conectar con PayPal.', 'Could not connect to PayPal.'));
+			const approvalUrl = new URL(result.approvalUrl);
+			if (approvalUrl.protocol !== 'https:' || !/(^|\.)paypal\.com$/i.test(approvalUrl.hostname)) {
+				throw new Error(tr('PayPal devolvió un enlace no válido.', 'PayPal returned an invalid link.'));
+			}
+			window.location.assign(approvalUrl.href);
+		} catch (error) {
+			paypalMessage = error instanceof Error ? error.message : String(error);
+			paypalMessageError = true;
+		} finally {
+			paypalBusy = false;
+		}
+	}
+	async function finishPayPalReturn(current: User) {
+		if (!supabase) return;
+		const params = new URLSearchParams(window.location.search);
+		if (params.get('paypal') !== 'return') return;
+		paypalBusy = true;
+		paypalMessage = '';
+		try {
+			const { data } = await supabase.auth.getSession();
+			const token = data.session?.access_token;
+			if (!token) throw new Error(tr('Inicia sesión de nuevo para verificar PayPal.', 'Sign in again to verify PayPal.'));
+			const response = await fetch('/api/paypal/onboarding/complete', {
+				method: 'POST',
+				headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					merchantId: params.get('merchantId'),
+					merchantIdInPayPal: params.get('merchantIdInPayPal'),
+					permissionsGranted: params.get('permissionsGranted'),
+					consentStatus: params.get('consentStatus'),
+				}),
+			});
+			const result = await response.json();
+			if (!response.ok) throw new Error(result.error || tr('PayPal aún no ha completado la conexión.', 'PayPal has not completed the connection yet.'));
+			paypalOnboarded = result.connected === true;
+			paypalMessage = paypalOnboarded
+				? tr('PayPal está conectado y listo para recibir pagos.', 'PayPal is connected and ready to receive payments.')
+				: tr('PayPal todavía no está listo para recibir pagos.', 'PayPal is not ready to receive payments yet.');
+			paypalMessageError = !paypalOnboarded;
+			await loadAccount(current);
+		} catch (error) {
+			paypalMessage = error instanceof Error ? error.message : String(error);
+			paypalMessageError = true;
+		} finally {
+			paypalBusy = false;
+			window.history.replaceState({}, '', '/account?view=settings');
+		}
+	}
 	function openProjectEdit(project: Project) {
 		detailProject = null;
 		editProject = project;
@@ -157,8 +227,12 @@
 		void supabase.auth.getSession().then(({ data }) => {
 			if (!mounted) return;
 			user = data.session?.user ?? null;
+			if (new URLSearchParams(window.location.search).get('view') === 'settings') view = 'settings';
 			loading = false;
-			if (user) void loadAccount(user);
+			if (user) {
+				void loadAccount(user);
+				void finishPayPalReturn(user);
+			}
 		});
 		const { data } = supabase.auth.onAuthStateChange((_event, session) => {
 			window.setTimeout(() => {
@@ -216,7 +290,8 @@
 					<form onsubmit={saveProfile}><div class="profile-fields"><label>{tr('Nombre completo', 'Full name')}<input bind:value={profile.full_name} autocomplete="name" maxlength="100" required placeholder={tr('Tu nombre', 'Your name')} /></label><label>{tr('Correo electrónico', 'Email')}<input value={user.email ?? ''} type="email" disabled /></label><label>{tr('Teléfono', 'Phone')} <span class="optional">({tr('opcional', 'optional')})</span><input bind:value={profile.phone} type="tel" autocomplete="tel" maxlength="30" placeholder="+1 555 000 0000" /></label><label>{tr('País', 'Country')} <span class="optional">({tr('opcional', 'optional')})</span><select bind:value={profile.country}><option value="">{tr('Selecciona tu país', 'Select your country')}</option>{#each countries as country}<option>{country}</option>{/each}</select></label><label class="profile-wide">{tr('Sobre mí', 'About me')} <span class="optional">({tr('opcional', 'optional')})</span><textarea bind:value={profile.bio} rows="4" maxlength="500" placeholder={tr('Cuéntanos brevemente sobre ti', 'Tell us a little about yourself')}></textarea></label></div><button class="primary-button" disabled={savingProfile}>{savingProfile ? tr('Guardando…', 'Saving…') : tr('Guardar perfil', 'Save profile')}</button><p class="save-message">{profileMessage}</p></form>
 				{:else}
 					<form onsubmit={saveMode}><fieldset><legend>{tr('Tipo de cuenta', 'Account type')}</legend><label class="mode-option"><input type="radio" bind:group={accountType} value="client" /><span class="mode-icon">⌂</span><span class="mode-copy"><strong>{tr('Cliente', 'Client')}</strong><small>{tr('Puedo publicar y administrar pedidos.', 'I can post and manage projects.')}</small></span></label>{#if freelanceAllowed}<label class="mode-option"><input type="radio" bind:group={accountType} value="freelancer" /><span class="mode-icon">✳</span><span class="mode-copy"><strong>{tr('Solo freelance', 'Freelancer only')}</strong><small>{tr('No puedo publicar ni editar pedidos; puedo trabajar en los proyectos que acepte 549Work.', 'I cannot post or edit projects; I can work on projects accepted by 549Work.')}</small></span></label>{/if}</fieldset><div class="notice">{accountType === 'freelancer' ? tr('Tus pedidos ya publicados seguirán visibles. Para administrarlos o publicar nuevos, vuelve a modo Cliente.', 'Your existing posts remain visible. Switch back to Client to manage or post projects.') : tr('En modo Cliente puedes publicar y editar pedidos. Si cambias a Solo freelance, los pedidos abiertos que ya publicaste seguirán visibles.', 'As a Client, you can post and edit projects. If you switch to Freelancer only, your open posts will remain visible.')}</div><button class="primary-button" disabled={savingMode}>{savingMode ? tr('Guardando…', 'Saving…') : tr('Guardar modo', 'Save account type')}</button><p class="save-message">{modeMessage}</p></form>
-					{#if freelanceAllowed}<section class="budget-visibility"><div><h2>{tr('Precios de los proyectos', 'Project budgets')}</h2><p>{showProjectBudgets ? tr('Visibles para todos los visitantes.', 'Visible to all visitors.') : tr('Ocultos al público; solo tú puedes verlos.', 'Hidden from the public; only you can see them.')}</p></div><button class="primary-button" disabled={savingBudgetVisibility} aria-pressed={showProjectBudgets} onclick={() => void toggleProjectBudgetVisibility()}>{savingBudgetVisibility ? tr('Guardando…', 'Saving…') : showProjectBudgets ? tr('Ocultar al público', 'Hide from public') : tr('Mostrar al público', 'Show publicly')}</button>{#if budgetVisibilityMessage}<p class="save-message" role="status">{budgetVisibilityMessage}</p>{/if}</section>{/if}
+					{#if freelanceAllowed}<section class="budget-visibility"><div><h2>{tr('Precios de los proyectos', 'Project budgets')}</h2><p>{showProjectBudgets ? tr('Visibles para todos los visitantes.', 'Visible to all visitors.') : tr('Ocultos al público; solo tú puedes verlos.', 'Hidden from the public; only you can see them.')}</p></div><button class="primary-button" disabled={savingBudgetVisibility} aria-pressed={showProjectBudgets} onclick={() => void toggleProjectBudgetVisibility()}>{savingBudgetVisibility ? tr('Guardando…', 'Saving…') : showProjectBudgets ? tr('Ocultar al público', 'Hide from public') : tr('Mostrar al público', 'Show publicly')}</button>{#if budgetVisibilityMessage}<p class="save-message" role="status">{budgetVisibilityMessage}</p>{/if}</section>
+					<section class="budget-visibility paypal-setup"><div><h2>{tr('Cuenta PayPal receptora', 'PayPal receiving account')}</h2><p>{paypalOnboarded ? tr('Conectada y habilitada para recibir pagos.', 'Connected and enabled to receive payments.') : tr('Conecta PayPal para aceptar trabajos y recibir los anticipos.', 'Connect PayPal to accept projects and receive deposits.')}</p></div><div class="paypal-actions"><label class="paypal-consent"><input type="checkbox" bind:checked={paypalConsent} /><span>{tr('Autorizo a 549Work a solicitar a PayPal permisos de pago y reembolso para procesar los pagos de los proyectos.', 'I authorize 549Work to request PayPal payment and refund permissions to process project payments.')}</span></label><button class="primary-button" disabled={paypalBusy || !paypalConsent} onclick={() => void connectPayPal()}>{paypalBusy ? tr('Conectando…', 'Connecting…') : paypalOnboarded ? tr('Volver a conectar PayPal', 'Reconnect PayPal') : tr('Conectar con PayPal', 'Connect with PayPal')}</button></div>{#if paypalMessage}<p class="save-message" class:error={paypalMessageError} role="status">{paypalMessage}</p>{/if}</section>{/if}
 				{/if}
 			</section>
 		</div>
@@ -251,6 +326,6 @@
 	.account-page{--green:#14a800;--ink:#203128;--muted:#6b786f;--line:#e4eae5;max-width:1180px;margin:auto;padding:0 30px 70px;color:var(--ink)}.intro{padding:42px 0 22px}.eyebrow{color:#64736a;font:10px monospace;letter-spacing:1px}.intro h1{margin:12px 0 8px;color:#193728;font-size:34px;letter-spacing:-1px}.intro p{margin:0;color:var(--muted);font-size:14px;line-height:1.6}.account-layout{display:grid;grid-template-columns:250px minmax(0,1fr);gap:22px;align-items:start}.side-navigation{position:sticky;top:94px;display:grid;gap:6px;border:1px solid var(--line);border-radius:14px;background:#fff;padding:10px;box-shadow:0 5px 18px #173b2908}.side-item{display:flex;align-items:center;gap:11px;border:0;border-radius:9px;background:transparent;padding:13px 12px;color:#5f6e63;font-size:12px;font-weight:600;text-align:left;cursor:pointer}.side-item>span:first-child{display:grid;width:25px;height:25px;place-items:center;border-radius:7px;background:#f1f5f1;color:#758378;font-size:15px}.side-item.selected,.side-item:hover{background:#eff8ed;color:#21851a}.side-label{flex:1}.side-count{min-width:22px;border-radius:99px;background:#eef3ee;padding:4px 7px;text-align:center}.account-card{min-height:270px;border:1px solid var(--line);border-radius:15px;background:white;padding:28px;box-shadow:0 6px 22px #173b2908}.loading{color:var(--muted)}.login-panel h2{margin:0 0 8px;font-size:19px}.login-panel>p,.section-heading p{color:var(--muted);font-size:12px}.section-heading{margin-bottom:22px}.section-heading h2,.projects-panel-top h2{margin:8px 0;color:#193728;font-size:23px}.profile-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-bottom:20px}.profile-fields label{display:grid;gap:7px;color:#4f5f54;font-size:12px;font-weight:600}.profile-fields input,.profile-fields select,.profile-fields textarea{width:100%;height:44px;border:1px solid #dce5de;border-radius:8px;background:#fff;padding:0 12px;color:#293a30;font:13px 'DM Sans',Arial,sans-serif}.profile-fields textarea{height:auto;resize:vertical;min-height:95px;padding:12px}.profile-fields input:disabled{background:#f5f7f5;color:#7a877e}.profile-wide{grid-column:1/-1}.optional{color:#89948c;font-size:10px;font-weight:400}.primary-button{border:0;border-radius:999px;background:var(--green);padding:13px 19px;color:#fff;font-size:12px;font-weight:700;cursor:pointer}.primary-button:disabled{opacity:.6}.save-message{color:#16850d;font-size:12px}.error{color:#b42318;font-size:12px}.projects-panel-top{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:14px}.projects-panel-top h2{margin:0}.account-projects-status{color:#708076;font-size:12px}.account-projects-list{display:grid;gap:13px}.account-project{border:1px solid #e2eae3;border-radius:14px;background:linear-gradient(145deg,#fff,#fcfefc);padding:20px 22px;box-shadow:0 4px 15px #173b2908}.account-project-meta{display:flex;align-items:center;gap:8px}.account-project-category,.account-project-state{border-radius:99px;background:#f3f8f1;padding:5px 9px;color:#367b30;font-size:10px}.account-project-state{margin-left:auto;background:#f5f7f5;color:#627067}.account-project-state.open{background:#eff8ed;color:#21851a}.account-project h3{margin:14px 0 7px;font-size:18px}.account-project>p{display:-webkit-box;min-height:40px;margin:0;overflow:hidden;color:#69786e;font-size:12px;line-height:1.65;-webkit-box-orient:vertical;line-clamp:2;-webkit-line-clamp:2}.account-project-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;border-top:1px solid #edf1ed;padding-top:13px}.account-project-footer strong{color:#16850e;font-size:15px}fieldset{display:grid;gap:12px;margin:0;border:0;padding:0}legend{margin-bottom:13px;font-size:14px;font-weight:700}.mode-option{display:flex;align-items:center;gap:13px;border:1px solid #e3eae4;border-radius:11px;padding:16px;cursor:pointer}.mode-option:has(input:checked){border-color:#70c466;background:#f5fbf3}.mode-option input{width:17px;height:17px;accent-color:#14a800}.mode-icon{display:grid;width:38px;height:38px;place-items:center;border-radius:10px;background:#eff8ed;color:#21851a;font-size:20px}.mode-copy{display:grid;gap:4px}.mode-copy strong{font-size:13px}.mode-copy small{color:var(--muted);font-size:11px;line-height:1.5}.notice{margin:16px 0;border-radius:9px;background:#f6faf5;padding:12px 14px;color:#65746a;font-size:11px;line-height:1.6}
 	@media(max-width:760px){.account-page{padding:0 15px 45px}.intro{padding:30px 0 18px}.intro h1{font-size:28px}.account-layout{grid-template-columns:1fr;gap:13px}.side-navigation{position:static;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:6px}.side-item{justify-content:center;gap:6px;padding:10px 5px;font-size:10px}.side-label{flex:none}.side-count{min-width:18px;padding:3px 5px}.account-card{min-height:0;padding:20px 16px}.profile-fields{grid-template-columns:1fr}.profile-wide{grid-column:auto}.projects-panel-top h2{font-size:20px}}
 	@media(max-width:430px){.side-item{flex-direction:column;gap:3px}.side-label{font-size:9px}}
-	.budget-visibility{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-top:28px;border-top:1px solid var(--line);padding-top:22px}.budget-visibility h2{margin:0;color:#193728;font-size:16px}.budget-visibility>div p{margin:5px 0 0;color:var(--muted);font-size:12px}.budget-visibility .save-message{flex-basis:100%;margin:0}
+	.budget-visibility{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-top:28px;border-top:1px solid var(--line);padding-top:22px}.budget-visibility h2{margin:0;color:#193728;font-size:16px}.budget-visibility>div p{margin:5px 0 0;color:var(--muted);font-size:12px}.budget-visibility .save-message{flex-basis:100%;margin:0}.paypal-setup{align-items:flex-start}.paypal-actions{display:grid;max-width:430px;gap:12px}.paypal-consent{display:flex;align-items:flex-start;gap:9px;color:#59685e;font-size:11px;line-height:1.5}.paypal-consent input{flex:0 0 auto;margin-top:2px;accent-color:#14a800}
 	.account-project>p.account-project-summary{display:-webkit-box;min-height:0;margin:0;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-box-orient:vertical;line-clamp:2;-webkit-line-clamp:2}.account-project-footer>span{color:var(--muted);font-size:11px}.view-project-button{width:100%;margin-top:13px;border:1px solid #cfe5ca;border-radius:8px;background:#f2f9f0;padding:10px 13px;color:#16850e;font-size:11px;font-weight:700;text-align:left;cursor:pointer}.account-project-progress{margin-top:16px;border:1px solid #e8eee8;border-radius:10px;background:#fbfdfb;padding:14px}.account-project-progress .progress-track{height:5px;margin:6px 7% 12px;border-radius:99px;background:#e7eee7;overflow:hidden}.account-project-progress .progress-track span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#73c769,#14a800)}.progress-labels{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;text-align:center}.progress-labels span{color:#98a39b;font-size:10px}.progress-labels span.reached{color:#21851a;font-weight:700}.account-project-progress>small{display:block;margin-top:10px;color:#9b6810;font-size:11px;text-align:center}.account-project-progress.cancelled .progress-labels span{opacity:.5}.account-project-actions,.account-edit-actions{display:flex;gap:9px;margin-top:14px}.account-project-actions button,.account-edit-actions button{border-radius:8px;padding:10px 13px;font-size:11px;font-weight:700;cursor:pointer}.edit-project-action{border:1px solid #cfe5ca;background:#f2f9f0;color:#16850e}.delete-project-action{border:1px solid #f0d0cc;background:#fff7f6;color:#b42318}.delete-project-action:disabled{opacity:.6;cursor:wait}.account-edit-overlay{position:fixed;z-index:1000;inset:0;display:grid;place-items:center;overflow:auto;background:#0d1b13a8;padding:20px}.account-edit-dialog{position:relative;width:min(100%,560px);max-height:90vh;overflow:auto;border-radius:16px;background:#fff;padding:28px;box-shadow:0 24px 70px #0003}.account-edit-dialog h2{margin:9px 0 20px;color:#193728}.account-edit-close{position:absolute;top:12px;right:14px;border:0;background:transparent;color:#526258;font-size:27px;cursor:pointer}.account-edit-dialog form{display:grid;gap:14px}.account-edit-dialog form>label{display:grid;gap:6px;color:#4f5f54;font-size:12px;font-weight:600}.account-edit-dialog input,.account-edit-dialog select,.account-edit-dialog textarea{width:100%;border:1px solid #dce5de;border-radius:8px;background:#fff;padding:11px 12px;color:#293a30;font:13px 'DM Sans',Arial,sans-serif}.account-edit-actions{position:sticky;bottom:-1px;justify-content:flex-end;background:#fff;padding:12px 0 0}.save-project-button{display:inline-flex;align-items:center;justify-content:center;min-height:40px;border:0;border-radius:999px;background:#14a800;padding:11px 17px;color:#fff;font-size:12px;font-weight:700;cursor:pointer}.save-project-button:disabled{opacity:.6;cursor:wait}.delete-confirm-dialog{width:min(100%,440px);border:0;border-radius:16px;background:#fff;padding:28px;box-shadow:0 24px 70px #0003}.delete-confirm-dialog h2{margin:12px 0 8px;color:#203128;font-size:20px}.delete-confirm-dialog>p{color:#68766d;font-size:13px;line-height:1.6}.delete-confirm-icon{display:grid;width:38px;height:38px;place-items:center;border-radius:50%;background:#fff0ee;color:#b42318;font-size:20px;font-weight:700}.delete-confirm-button{border:0;border-radius:8px;background:#b42318;padding:10px 14px;color:#fff;font-size:11px;font-weight:700;cursor:pointer}.delete-confirm-button:disabled{opacity:.6;cursor:wait}.account-edit-dialog .error{color:#b42318;font-size:12px}.project-detail-dialog .detail-description{white-space:pre-wrap;overflow-wrap:anywhere;color:#526258;font-size:13px;line-height:1.7}
 </style>

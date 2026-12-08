@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { supabase } from '../supabase';
+	import { localeState, setLocale, tr } from '../locale.svelte';
 	import type { User } from '@supabase/supabase-js';
 
 	let user = $state<User | null>(null);
@@ -50,6 +51,7 @@
 	}
 
 	onMount(() => {
+		setLocale(window.localStorage.getItem('549work-locale') === 'en' ? 'en' : 'es');
 		const handleToast = (event: Event) => {
 			const detail = (event as CustomEvent<{ message?: string; kind?: 'success' | 'info' }>).detail;
 			if (detail?.message) toast(detail.message, detail.kind);
@@ -106,8 +108,8 @@
 </script>
 
 <svelte:head>
-	<title>549Work — proyectos freelance</title>
-	<meta name="description" content="Explora proyectos y encuentra nuevas oportunidades en 549Work." />
+	<title>{tr('549Work — proyectos freelance', '549Work — freelance projects')}</title>
+	<meta name="description" content={tr('Explora proyectos y encuentra nuevas oportunidades en 549Work.', 'Explore projects and find new opportunities on 549Work.')} />
 </svelte:head>
 
 <header class="site-header">
@@ -123,22 +125,23 @@
 			<small>549.GameStudio</small>
 		</a>
 	</div>
-	<nav class="site-nav" aria-label="Navegación principal">
-		<a href="/">Inicio</a>
-		<a class="personal-projects-link" href="/proyectos">Proyectos personales<span class="crown" aria-hidden="true">♛</span></a>
-		<a href="/account">Mi cuenta</a>
-		{#if points}<span class="points-pill">{points} puntos</span>{/if}
-		<a class="publish-link" href="/publish"><span>Publicar un pedido</span><b>＋</b></a>
-		{#if authReady && user}<span class="user-name" title={userName}>{userName}</span><button type="button" class="signout" onclick={signOut}>Salir</button>{/if}
+	<nav class="site-nav" aria-label={tr('Navegación principal', 'Main navigation')}>
+		<a href="/" class:active={page.url.pathname === '/' || page.url.pathname === '/project'} aria-current={page.url.pathname === '/' || page.url.pathname === '/project' ? 'page' : undefined}>{tr('Inicio', 'Home')}</a>
+		<a class="personal-projects-link" href="/proyectos" class:active={page.url.pathname.startsWith('/proyectos')} aria-current={page.url.pathname.startsWith('/proyectos') ? 'page' : undefined}>{tr('Proyectos personales', 'Personal projects')}<span class="crown" aria-hidden="true">♛</span></a>
+		<a href="/account" class:active={page.url.pathname.startsWith('/account') || page.url.pathname.startsWith('/my-projects') || page.url.pathname.startsWith('/admin')} aria-current={page.url.pathname.startsWith('/account') || page.url.pathname.startsWith('/my-projects') || page.url.pathname.startsWith('/admin') ? 'page' : undefined}>{tr('Mi cuenta', 'My account')}</a>
+		{#if points}<span class="points-pill">{points} {tr('puntos', 'points')}</span>{/if}
+		<a class="publish-link" href="/publish" class:active={page.url.pathname.startsWith('/publish')} aria-current={page.url.pathname.startsWith('/publish') ? 'page' : undefined}><span>{tr('Publicar un pedido', 'Post a project')}</span><b>＋</b></a>
+		<div class="locale-switch" aria-label={tr('Idioma', 'Language')}><button class:chosen={localeState.current === 'es'} aria-pressed={localeState.current === 'es'} onclick={() => setLocale('es')}>ES</button><span>/</span><button class:chosen={localeState.current === 'en'} aria-pressed={localeState.current === 'en'} onclick={() => setLocale('en')}>EN</button></div>
+		{#if authReady && user}<span class="user-name" title={userName}>{userName}</span><button type="button" class="signout" onclick={signOut}>{tr('Salir', 'Sign out')}</button>{/if}
 		{#if user}
 			<div class="notification-wrap">
-				<button class="notification-button" type="button" aria-label="Notificaciones" aria-expanded={isOpen} onclick={() => { isOpen = !isOpen; if (isOpen) void loadNotifications(); }}>
+				<button class="notification-button" type="button" aria-label={tr('Notificaciones', 'Notifications')} aria-expanded={isOpen} onclick={() => { isOpen = !isOpen; if (isOpen) void loadNotifications(); }}>
 					<span aria-hidden="true">♧</span>
 					{#if notices.filter((notice) => !notice.read_at).length}<i>{notices.filter((notice) => !notice.read_at).length}</i>{/if}
 				</button>
 				{#if isOpen}
-					<section class="notification-panel" aria-label="Notificaciones">
-						<div class="notification-panel-heading"><strong>Notificaciones</strong><button type="button" onclick={() => void loadNotifications()}>Actualizar</button></div>
+					<section class="notification-panel" aria-label={tr('Notificaciones', 'Notifications')}>
+						<div class="notification-panel-heading"><strong>{tr('Notificaciones', 'Notifications')}</strong><button type="button" onclick={() => void loadNotifications()}>{tr('Actualizar', 'Refresh')}</button></div>
 						<div class="notification-list">
 							{#if notices.length}
 								{#each notices as notice (notice.id)}
@@ -146,7 +149,7 @@
 										<strong>{notice.title}</strong><span>{notice.message}</span><time>{new Date(notice.created_at).toLocaleString('es', { dateStyle: 'short', timeStyle: 'short' })}</time>
 									</button>
 								{/each}
-							{:else}<p class="notification-empty">Todavía no tienes notificaciones.</p>{/if}
+							{:else}<p class="notification-empty">{tr('Todavía no tienes notificaciones.', 'You have no notifications yet.')}</p>{/if}
 						</div>
 					</section>
 				{/if}
@@ -173,4 +176,5 @@
 	@keyframes toast-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
 	@media(max-width:820px){.site-header{padding:0 18px}.site-nav{gap:10px}.publish-link{padding-right:14px;padding-left:14px}}
 	@media(max-width:720px){.site-header{height:68px;padding:0 15px}.site-brand{gap:7px}.brand-image-link img{width:43px;height:43px}.brand-word{font-size:30px}.brand-copy small{font-size:7px}.site-nav{gap:5px}.site-nav>a:not(.publish-link){display:none}.publish-link{min-height:40px;padding:0 12px;font-size:10px}.points-pill{padding:8px 10px;font-size:9px}.user-name{max-width:78px;font-size:9px}.signout{min-height:38px;padding:0 10px;font-size:9px}.notification-button{width:35px;height:35px;font-size:18px}.notification-panel{right:-10px}.site-toast{right:16px;bottom:16px}}
+	.site-nav>a.active:not(.publish-link){display:inline-flex;background:#eaf6e7;color:#12850a;font-weight:700}.publish-link.active{outline:3px solid #bfe3b8;outline-offset:2px}.locale-switch{display:flex;align-items:center;gap:3px;color:#849087;font-size:10px}.locale-switch button{border:0;border-radius:5px;background:transparent;padding:5px 4px;color:#66746a;font-size:10px;font-weight:600;cursor:pointer}.locale-switch button.chosen{background:#edf7ea;color:#16850e;font-weight:800}
 </style>

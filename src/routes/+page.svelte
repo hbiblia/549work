@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { supabase } from '../lib/supabase';
+	import { categoryLabel, localeState, tr } from '../lib/locale.svelte';
 
 	type Project = {
 		id: string; title: string; category: string; description: string;
@@ -19,13 +20,13 @@
 	let isAdmin = $state(false);
 
 	const money = (amount: number, currency: string) => {
-		try { return new Intl.NumberFormat('es', { style: 'currency', currency, maximumFractionDigits: 0 }).format(amount); }
+		try { return new Intl.NumberFormat(localeState.current === 'en' ? 'en-US' : 'es', { style: 'currency', currency, maximumFractionDigits: 0 }).format(amount); }
 		catch { return `${currency} ${amount}`; }
 	};
 	const published = (date: string) => {
 		const days = Math.floor(Math.max(0, Date.now() - new Date(date).getTime()) / 86400000);
-		if (!days) return 'Publicado hoy';
-		return days === 1 ? 'Publicado ayer' : `Publicado hace ${days} días`;
+		if (!days) return tr('Publicado hoy', 'Posted today');
+		return days === 1 ? tr('Publicado ayer', 'Posted yesterday') : tr(`Publicado hace ${days} días`, `Posted ${days} days ago`);
 	};
 	const visibleProjects = $derived.by(() => {
 		const term = search.trim().toLowerCase();
@@ -43,7 +44,7 @@
 		const params = new URLSearchParams(window.location.search);
 		const payment = params.get('payment');
 		if (payment === 'approved') {
-			paymentNotice = 'Pago enviado a PayPal. El proyecto se actualizará cuando PayPal confirme el anticipo.';
+			paymentNotice = tr('Pago enviado a PayPal. El proyecto se actualizará cuando PayPal confirme el anticipo.', 'Payment sent to PayPal. The project will update when PayPal confirms the deposit.');
 			const orderId = params.get('token');
 			if (orderId && supabase) void (async () => {
 				const { data: sessionData } = await supabase.auth.getSession();
@@ -55,7 +56,7 @@
 					body: JSON.stringify({ orderId }),
 				});
 				const result = await response.json();
-				if (response.ok) paymentNotice = '¡Pago confirmado! El proyecto ya puede comenzar.';
+				if (response.ok) paymentNotice = tr('¡Pago confirmado! El proyecto ya puede comenzar.', 'Payment confirmed! The project can now begin.');
 			else paymentNotice = result.error ?? paymentNotice;
 			const url = new URL(window.location.href);
 			url.searchParams.delete('payment');
@@ -64,11 +65,11 @@
 			window.history.replaceState({}, '', url);
 			})();
 		} else if (payment === 'cancelled') {
-			paymentNotice = 'El pago fue cancelado. Puedes volver a intentarlo desde Mis proyectos.';
+			paymentNotice = tr('El pago fue cancelado. Puedes volver a intentarlo desde Mis proyectos.', 'Payment was cancelled. You can try again from My Projects.');
 			window.history.replaceState({}, '', window.location.pathname);
 		}
 		if (!supabase) {
-			error = 'Falta configurar Supabase.';
+			error = tr('Falta configurar Supabase.', 'Supabase is not configured.');
 			loading = false;
 			return;
 		}
@@ -104,41 +105,41 @@
 </script>
 
 <svelte:head>
-	<title>549Work — proyectos freelance</title>
-	<meta name="description" content="Explora proyectos freelance y encuentra nuevas oportunidades." />
+	<title>{tr('549Work — proyectos freelance', '549Work — freelance projects')}</title>
+	<meta name="description" content={tr('Explora proyectos freelance y encuentra nuevas oportunidades.', 'Explore freelance projects and find new opportunities.')} />
 </svelte:head>
 
 <main class="home">
 	<section class="projects">
-		{#if paymentNotice}<div class="payment-banner" role="status">{paymentNotice}<a href="/my-projects">Mis proyectos →</a></div>{/if}
+		{#if paymentNotice}<div class="payment-banner" role="status">{paymentNotice}<a href="/my-projects">{tr('Mis proyectos', 'My projects')} →</a></div>{/if}
 		<div class="section-top">
-			<div><div class="eyebrow"><span></span>PEDIDOS PÚBLICOS</div><h1>Explorar proyectos</h1><p>Encuentra oportunidades que coincidan con tus habilidades.</p></div>
-			<div class="count">{loading ? 'Cargando…' : `${visibleProjects.length} ${visibleProjects.length === 1 ? 'proyecto' : 'proyectos'}`}</div>
+			<div><div class="eyebrow"><span></span>{tr('PEDIDOS PÚBLICOS', 'PUBLIC PROJECTS')}</div><h1>{tr('Explorar proyectos', 'Explore projects')}</h1><p>{tr('Encuentra oportunidades que coincidan con tus habilidades.', 'Find opportunities that match your skills.')}</p></div>
+			<div class="count">{loading ? tr('Cargando…', 'Loading…') : `${visibleProjects.length} ${visibleProjects.length === 1 ? tr('proyecto', 'project') : tr('proyectos', 'projects')}`}</div>
 		</div>
 		<div class="filters">
-			<label class="search">⌕ <input bind:value={search} type="search" placeholder="Buscar proyectos o palabras clave" /></label>
+			<label class="search">⌕ <input bind:value={search} type="search" placeholder={tr('Buscar proyectos o palabras clave', 'Search projects or keywords')} /></label>
 			<select bind:value={sort} aria-label="Ordenar proyectos">
-				<option value="newest">Más recientes</option><option value="budget">Mayor presupuesto</option><option value="budget-low">Menor presupuesto</option>
+				<option value="newest">{tr('Más recientes', 'Newest')}</option><option value="budget">{tr('Mayor presupuesto', 'Highest budget')}</option><option value="budget-low">{tr('Menor presupuesto', 'Lowest budget')}</option>
 			</select>
 		</div>
 		{#if loading}
-			<div class="state">Cargando proyectos…</div>
+			<div class="state">{tr('Cargando proyectos…', 'Loading projects…')}</div>
 		{:else if error}
 			<div class="state error">{error}</div>
 		{:else if visibleProjects.length}
 			<div class="project-grid">
 				{#each visibleProjects as project (project.id)}
 					<article class="project-card">
-						<div class="meta"><span class="tag">{project.category}</span><span class="available">Disponible</span><time>{published(project.created_at)}</time></div>
+						<div class="meta"><span class="tag">{categoryLabel(project.category)}</span><span class="available">{tr('Disponible', 'Available')}</span><time>{published(project.created_at)}</time></div>
 						<h2>{project.title}</h2>
 						<p class="description">{project.description}</p>
-						<div class="card-bottom"><span>{project.project_attachments?.length ? `▧ ${project.project_attachments.length} archivos de referencia` : 'Proyecto disponible'}</span>{#if showProjectBudgets || isAdmin}<strong>{money(Number(project.budget), project.currency)}</strong>{/if}</div>
-						<a class="details-link" href={`/project?id=${encodeURIComponent(project.id)}`}>Ver proyecto <span>→</span></a>
+						<div class="card-bottom"><span>{project.project_attachments?.length ? `▧ ${project.project_attachments.length} ${tr('archivos de referencia', 'reference files')}` : tr('Proyecto disponible', 'Project available')}</span>{#if showProjectBudgets || isAdmin}<strong>{money(Number(project.budget), project.currency)}</strong>{/if}</div>
+						<a class="details-link" href={`/project?id=${encodeURIComponent(project.id)}`}>{tr('Ver proyecto', 'View project')} <span>→</span></a>
 					</article>
 				{/each}
 			</div>
 		{:else}
-			<div class="empty"><span>✳</span><h2>No hay proyectos que coincidan</h2><p>Prueba con otros términos o publica el primer pedido.</p><a class="publish-button" href="/publish">Publicar un pedido →</a></div>
+			<div class="empty"><span>✳</span><h2>{tr('No hay proyectos que coincidan', 'No matching projects')}</h2><p>{tr('Prueba con otros términos o publica el primer pedido.', 'Try different terms or post the first project.')}</p><a class="publish-button" href="/publish">{tr('Publicar un pedido', 'Post a project')} →</a></div>
 		{/if}
 		{#if pointBalance !== null}<span class="sr-only">Saldo disponible: {pointBalance} puntos</span>{/if}
 	</section>

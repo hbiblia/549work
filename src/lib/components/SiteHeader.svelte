@@ -113,7 +113,10 @@
 <header class="site-header">
 	<div class="site-brand">
 		<a class="brand-image-link" href="https://549gamestudio.com/" aria-label="549 Game Studio">
-			<img src="/brand-logo.png" alt="549 Game Studio" />
+			<img src="/brand-logo.png" alt="549 Game Studio" onerror={(event) => {
+				const image = event.currentTarget as HTMLImageElement;
+				image.hidden = true;
+			}} />
 		</a>
 		<a class="brand-copy" href="https://work.549gamestudio.com/" aria-label="Ir al inicio de 549Work">
 			<span class="brand-word"><span class="brand-black">5</span><span class="brand-red">4</span><span class="brand-black">9</span><span class="brand-green">.Work</span></span>

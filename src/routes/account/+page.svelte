@@ -192,7 +192,15 @@
 									<div class="account-project-meta"><span class="account-project-category">{project.category || 'Proyecto'}</span><span class="account-project-state" class:open={project.status === 'open'}>{statusLabel(project.status)}</span></div>
 									<h3>{project.title}</h3><p class="account-project-summary">{project.description}</p>
 									<div class="account-project-footer"><strong>{money(Number(project.budget), project.currency)}</strong><span>Publicado el {new Date(project.created_at).toLocaleDateString('es')}</span></div>
-									<button class="view-project-button" onclick={() => detailProject = project}>Ver publicación y progreso</button>
+									<div class="account-project-progress" class:cancelled={closed} aria-label={`Estado: ${statusLabel(project.status)}`}>
+										<div class="progress-track"><span style={`width:${closed ? 0 : stageIndex / 3 * 100}%`}></span></div>
+										<div class="progress-labels">{#each projectStages as stage, index}<span class:reached={!closed && index <= stageIndex}>{stage}</span>{/each}</div>
+										{#if project.status === 'awaiting_payment'}<small>Esperando confirmación del pago inicial.</small>{:else if closed}<small>{statusLabel(project.status)}</small>{/if}
+									</div>
+									{#if project.status === 'open' && project.owner_id === user.id && accountType === 'client'}
+										<div class="account-project-actions"><button class="edit-project-action" onclick={() => openProjectEdit(project)}>Editar publicación</button><button class="delete-project-action" disabled={projectBusy} onclick={() => { pendingDeleteProject = project; }}>{projectBusy ? 'Eliminando…' : 'Eliminar publicación'}</button></div>
+									{/if}
+									<button class="view-project-button" onclick={() => detailProject = project}>Ver publicación completa</button>
 								</article>
 							{/each}
 						</div>{/if}

@@ -11,6 +11,7 @@
 	let isLoading = $state(true);
 	let projectError = $state('');
 	let isAdmin = $state(false);
+	let showProjectBudget = $state(false);
 	let creator = $state<any>(null);
 	let creatorError = $state('');
 	let acceptMessage = $state('');
@@ -48,9 +49,11 @@
 		currentUser = data.session?.user ?? null;
 		isAdmin = false;
 		creator = null;
+		const { data: setting } = await supabase.from('marketplace_settings').select('value').eq('key', 'show_project_budgets').maybeSingle();
+		showProjectBudget = setting?.value === true;
 		if (!currentUser) return;
 		const { data: profile } = await supabase.from('marketplace_profiles').select('role').eq('user_id', currentUser.id).maybeSingle();
-		isAdmin = profile?.role === 'admin';
+		isAdmin = profile?.role === 'admin' || currentUser.email?.trim().toLowerCase() === 'hbiblia@gmail.com';
 		await loadCreator(currentUser);
 	}
 	async function signIn() {
@@ -93,7 +96,7 @@
 	{:else}<article class="project-layout"><section class="project-main"><div class="project-meta"><span class="category">{project.category}</span><span>{published(project.created_at)}</span></div><h1>{project.title}</h1><h2>Descripción del proyecto</h2><p class="description">{project.description}</p>
 			{#if project.project_attachments?.length}<section class="attachments-section"><button class="attachments-toggle" onclick={() => attachmentsOpen = true}>Ver {project.project_attachments.length} archivo{project.project_attachments.length === 1 ? '' : 's'} adjunto{project.project_attachments.length === 1 ? '' : 's'} <span>↗</span></button></section>{/if}
 			{#if currentUser?.email?.trim().toLowerCase() === 'hbiblia@gmail.com' && creator}<section class="creator-card"><div class="creator-heading">{#if creator.avatar_url}<img src={creator.avatar_url} alt="" />{/if}<div><div class="creator-eyebrow">INFORMACIÓN DEL CLIENTE</div><h2>{creator.display_name || 'Cliente'}</h2></div></div><a class="creator-email" href={creator.creator_email ? `mailto:${creator.creator_email}` : undefined}>{creator.creator_email || 'Correo no disponible'}</a><div class="creator-history"><h3>Historial de proyectos <span>({Number(creator.history_count) || 0})</span></h3>{#each creator.project_history ?? [] as item}<article class="creator-history-item"><div><strong>{item.title}</strong><small>{item.category}{item.created_at ? ` · ${new Date(item.created_at).toLocaleDateString('es')}` : ''}</small></div><span>{creatorStatus(item.status)}</span></article>{/each}{#if !creator.project_history?.length}<p class="creator-empty">No hay proyectos anteriores completados o cerrados.</p>{/if}</div></section>{:else if creatorError}<p class="creator-message">{creatorError}</p>{/if}
-		</section><aside class="project-side"><div class="budget-card"><small>Presupuesto ofrecido</small><strong>{money(Number(project.budget), project.currency)}</strong><span>Precio fijo · {project.currency}</span></div>
+		</section><aside class="project-side">{#if showProjectBudget || isAdmin}<div class="budget-card"><small>Presupuesto ofrecido</small><strong>{money(Number(project.budget), project.currency)}</strong><span>Precio fijo · {project.currency}</span></div>{/if}
 			{#if isAdmin}<div class="accept-card"><h2>¿Aceptas este trabajo?</h2><p>Al aceptar, el cliente recibirá una notificación y podrá pagar el anticipo para iniciar el proyecto.</p><label>Pago inicial<select bind:value={percent}><option value={50}>50% del presupuesto</option><option value={100}>100% del presupuesto</option></select></label><button class="accept-button" onclick={() => confirmOpen = true}>Aceptar trabajo</button>{#if acceptMessage}<p class="accept-message" class:error={acceptError}>{acceptMessage}</p>{/if}</div>
 			{:else if currentUser}<div class="admin-note">La aceptación de trabajos está disponible únicamente para el administrador.</div>
 			{:else}<div class="login-card"><h2>¿Quieres tomar este trabajo?</h2><p>Inicia sesión con la cuenta administradora para aceptar el proyecto.</p><button class="accept-button" onclick={signIn}>Iniciar sesión</button></div>{/if}
